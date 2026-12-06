@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Writing Python plugins: Diffplane</title>
+  <meta name="description" content="How to extend Diffplane with your own Python plugin: API routes, database tables, RBAC, audit, webhooks, UI pages and tests.">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a href="./"><img class="logo-light" src="assets/img/logo.svg" alt="Diffplane"><img class="logo-dark" src="assets/img/logo-dark.svg" alt="Diffplane"></a>
+  <nav>
+    <a href="./">Overview</a>
+    <a href="examples.html">Examples</a>
+    <a href="plugins.html" aria-current="page">Writing plugins</a>
+    <a href="docs/">Docs</a>
+    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+  </nav>
+</div></header>
+
+<main>
+  <h1>Writing Python plugins</h1>
+  <p class="lead">Every integration in Diffplane, from GitLab to Terraform to SOC 2, is a plugin: a Python package in <code>plugins/</code> that gets its own API, its own database tables and, if you want, its own page in the UI.
+    This guide builds one from scratch.</p>
+
+  <div class="toc"><strong>On this page</strong>
+    <ol>
+      <li><a href="#how">How plugins are loaded</a></li>
+      <li><a href="#minimal">The smallest working plugin</a></li>
+      <li><a href="#base">The <code>BasePlugin</code> contract</a></li>
+      <li><a href="#full">A real plugin: linking changes to tickets</a></li>
+      <li><a href="#db">Database tables and migrations</a></li>
+      <li><a href="#webhook">Receiving webhooks safely</a></li>
+      <li><a href="#compliance">Adding a compliance framework</a></li>
+      <li><a href="#ui">Adding a page to the UI</a></li>
+      <li><a href="#test">Testing</a></li>
+      <li><a href="#ship">Enabling, disabling and shipping</a></li>
+      <li><a href="#rules">Rules and troubleshooting</a></li>
+    </ol>
+  </div>
+
+  <h2 id="how">1. How plugins are loaded</h2>
+  <p>At startup, Diffplane:</p>
+  <ol>
+    <li>scans every directory under <code>plugins/</code>, skipping names that start with <code>_</code> or <code>.</code>;</li>
+    <li>skips plugins that <code>PLUGINS_ENABLED</code> / <code>PLUGINS_DISABLED</code> turn off, before importing them;</li>
+    <li>imports <code>plugins.&lt;dir&gt;.plugin</code> and reads its module-level <code>plugin_class</code>;</li>
+    <li>creates the class and calls <code>initialize(app, SessionLocal)</code>, which calls your <code>setup()</code>;</li>
+    <li>mounts <code>self.router</code>, if you set one, at <code>/api/plugins/&lt;name&gt;</code>, and serves <code>web/</code>, if present, at <code>/plugins/&lt;name&gt;/</code>;</li>
+    <li>on shutdown, calls <code>shutdown()</code> on every plugin.</li>
+  </ol>
+  <p>If a plugin fails to import, Diffplane logs the error, lists the plugin under <code>failed</code> in <code>GET /api/plugins</code> and <code>/api/health/ready</code>, and keeps running.
+    Set <code>PLUGINS_STRICT=true</code> to make any failed plugin stop startup instead.</p>
+
+  <h2 id="minimal">2. The smallest working plugin</h2>
+  <p>Two files:</p>
+<pre><code>plugins/
+└── hello/
+    ├── __init__.py
+    └── plugin.py</code></pre>
+  <p><code>plugins/hello/plugin.py</code>:</p>
+<pre><code>from fastapi import APIRouter, Depends
+
+from plugins.base import BasePlugin
+from core import require_role
+
+
+class HelloPlugin(BasePlugin):
+    name = "hello"                 # URL prefix: /api/plugins/hello
+    version = "0.1.0"
+    description = "Says hello"
+    author = "You"
+
+    def setup(self):
+        self.router = APIRouter()
+
+        @self.router.get("/greet")
+        async def greet(user=Depends(require_role("viewer"))):
+            """Greet the signed-in user."""
+            return {"message": f"Hello, {user['username']}"}
+
+
+plugin_class = HelloPlugin       # discovery looks for exactly this name</code></pre>
+  <p><code>plugins/hello/__init__.py</code>:</p>
+<pre><code>from .plugin import HelloPlugin, plugin_class
+
+__all__ = ["HelloPlugin", "plugin_class"]</code></pre>
+  <p>Rebuild and try it. Python code is baked into the image, so a rebuild is required:</p>
+<pre><code>docker compose up -d --build app
+docker compose logs app | grep hello          # "✓ Loaded plugin: hello"
+
+curl -s -c c.txt -o /dev/null -d 'username=viewer&amp;password=viewpass' localhost:8080/login
+curl -s -b c.txt localhost:8080/api/plugins/hello/greet
+# {"message":"Hello, viewer"}</code></pre>
+  <p>Your plugin already has its own Swagger docs at <code>/api/plugins/hello/docs</code>, and it is listed by <code>GET /api/plugins</code>.</p>
+
+  <h2 id="base">3. The <code>BasePlugin</code> contract</h2>
+  <table>
+    <tr><th>Member</th><th>Required</th><th>What it's for</th></tr>
+    <tr><td><code>name</code></td><td>yes</td><td>Unique id, in lowercase with underscores. Use the directory name. It's the URL prefix and the name used by <code>PLUGINS_ENABLED</code>/<code>PLUGINS_DISABLED</code>.</td></tr>
+    <tr><td><code>version</code>, <code>description</code>, <code>author</code></td><td>yes</td><td>Shown in <code>/api/plugins</code>. <code>version</code> and <code>description</code> head the plugin's OpenAPI document.</td></tr>
+    <tr><td><code>setup(self)</code></td><td>yes (abstract)</td><td>Called once at startup. Read configuration, create clients, set <code>self.router</code> and define routes.</td></tr>
+    <tr><td><code>self.router</code></td><td>no</td><td>A FastAPI <code>APIRouter</code>. If it's set when <code>setup()</code> returns, it's mounted at <code>/api/plugins/&lt;name&gt;</code>.</td></tr>
+    <tr><td><code>self.db_session</code></td><td>given</td><td>A session <em>factory</em> (<code>SessionLocal</code>). Call it to get a session outside a request. In routes, use <code>Depends(get_db)</code> instead.</td></tr>
+    <tr><td><code>self.app</code></td><td>given</td><td>The FastAPI app. You'll rarely need it.</td></tr>
+    <tr><td><code>health_check(self)</code></td><td>no</td><td>Returns a dict with <code>status</code> (<code>healthy</code> / <code>unhealthy</code> / <code>disabled</code>). Served at <code>/api/plugins/&lt;name&gt;/health</code>.</td></tr>
+    <tr><td><code>get_config(self)</code></td><td>no</td><td>Non-secret configuration to show. Never return tokens.</td></tr>
+    <tr><td><code>shutdown(self)</code></td><td>no</td><td>Close clients and stop background tasks.</td></tr>
+  </table>
+  <p>Import what you need from <strong><code>core</code></strong>:</p>
+<pre><code>from core import Base, get_db, require_role, require_auth, SessionLocal, settings
+from core import Change, ChangeApproval, Deployment, Plan      # domain models
+from core import get_opa_client                                # shared OPA client
+from core import register_framework, submit_evidence           # compliance core</code></pre>
+  <p class="warn">Never <code>from main import ...</code> in a plugin. <code>main</code> imports the plugins, so that creates an import cycle, and your plugin can no longer be imported or tested without starting the whole app. <code>core</code> imports nothing from the application.</p>
+  <p>Roles, from lowest to highest, are <code>viewer</code>, <code>editor</code> and <code>admin</code>. <code>require_role("editor")</code> admits editors and admins.
+    It returns the user as <code>{"username": ..., "role": ...}</code>. If you pass <code>require_role</code> a role that doesn't exist, it raises an error at startup.</p>
+
+  <h2 id="full">4. A real plugin: linking changes to tickets</h2>
+  <p>This plugin lets editors attach an ITSM ticket (Jira, ServiceNow and so on) to a change. It stores the link in its own table, records each action in the audit log,
+    and reports itself unhealthy when the ticket system is unreachable.</p>
+<pre><code>plugins/change_tickets/
+├── __init__.py
+└── plugin.py</code></pre>
+<pre><code>"""Link Diffplane changes to ITSM tickets."""
+import logging
+import os
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.orm import Session
+
+from audit_log import AuditLogger
+from core import Base, Change, get_db, require_role
+from plugins.base import BasePlugin
+
+logger = logging.getLogger(__name__)
+
+
+# ---- Database model: declared on the shared Base, migrated by Alembic ----
+class ChangeTicket(Base):
+    __tablename__ = "change_tickets"
+    __table_args__ = (UniqueConstraint("change_id", "ticket_key"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    change_id = Column(String, ForeignKey("changes.id", ondelete="CASCADE"), nullable=False, index=True)
+    ticket_key = Column(String, nullable=False)          # e.g. OPS-42
+    linked_by = Column(String, nullable=False)
+    extra = Column(JSON, nullable=True)                  # NOT "metadata": reserved by SQLAlchemy
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+# ---- API schemas ----
+class TicketLink(BaseModel):
+    ticket_key: str
+    extra: Optional[Dict[str, Any]] = None
+
+
+class TicketOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    change_id: str
+    ticket_key: str
+    linked_by: str
+    created_at: datetime
+
+
+# ---- Plugin ----
+class ChangeTicketsPlugin(BasePlugin):
+    name = "change_tickets"
+    version = "1.0.0"
+    description = "Link changes to ITSM tickets"
+    author = "Your team"
+
+    def setup(self):
+        # Configuration comes from the environment only.
+        self.base_url = os.getenv("CHANGE_TICKETS_URL", "")
+        self.token = os.getenv("CHANGE_TICKETS_TOKEN", "")
+        self.client = httpx.Client(base_url=self.base_url, timeout=5,
+                                   headers={"Authorization": f"Bearer {self.token}"}) if self.base_url else None
+
+        self.router = APIRouter()
+        self._routes()
+        logger.info("change_tickets ready (ticket system: %s)", self.base_url or "not configured")
+
+    def _routes(self):
+        @self.router.get("/changes/{change_id}", response_model=List[TicketOut])
+        def list_tickets(change_id: str, db: Session = Depends(get_db),
+                         user=Depends(require_role("viewer"))):
+            """Tickets linked to a change."""
+            return db.query(ChangeTicket).filter(ChangeTicket.change_id == change_id).all()
+
+        @self.router.post("/changes/{change_id}", response_model=TicketOut, status_code=201)
+        def link_ticket(change_id: str, body: TicketLink, db: Session = Depends(get_db),
+                        user=Depends(require_role("editor"))):
+            """Link a ticket to a change. Records the action in the audit log."""
+            if not db.get(Change, change_id):
+                raise HTTPException(404, "Change not found")
+            link = ChangeTicket(change_id=change_id, ticket_key=body.ticket_key,
+                                linked_by=user["username"], extra=body.extra)
+            db.add(link)
+            db.commit()
+            db.refresh(link)
+            AuditLogger(db).log_success(
+                actor=user["username"], actor_role=user["role"],
+                action="change_tickets.link",          # free-form, namespaced by plugin
+                resource_type="change", resource_id=change_id,
+                details={"ticket_key": body.ticket_key},
+            )
+            return link
+
+    def health_check(self) -&gt; Dict[str, Any]:
+        if not self.client:
+            return {"status": "unhealthy", "name": self.name, "error": "CHANGE_TICKETS_URL not set"}
+        try:
+            self.client.get("/health").raise_for_status()
+            return {"status": "healthy", "name": self.name, "version": self.version}
+        except httpx.HTTPError as e:
+            return {"status": "unhealthy", "name": self.name, "error": str(e)}
+
+    def get_config(self) -&gt; Dict[str, Any]:
+        return {"url": self.base_url, "token_set": bool(self.token)}   # never the token itself
+
+    def shutdown(self):
+        if self.client:
+            self.client.close()
+
+
+plugin_class = ChangeTicketsPlugin</code></pre>
+  <p>Things to notice:</p>
+  <ul>
+    <li>Routes are <code>def</code>, not <code>async def</code>, because SQLAlchemy and <code>httpx.Client</code> block. FastAPI runs <code>def</code> routes in a thread pool. Use <code>async def</code> only if everything inside it is async.</li>
+    <li>The author of an action always comes from <code>user</code>, never from the request body. That is how the core keeps four-eyes approval honest.</li>
+    <li>Audit actions are strings. Use the core <code>AuditAction</code> enum where one fits (for example <code>AuditAction.WEBHOOK_RECEIVE</code>), and prefix your own with the plugin name.</li>
+    <li>Pass new environment variables to the <code>app</code> service in <code>docker-compose.yml</code>, or to <code>env</code> in the Helm values.</li>
+  </ul>
+
+  <h2 id="db">5. Database tables and migrations</h2>
+  <p>Declare your tables as ORM models on the shared <code>core.Base</code>, as above. The schema belongs to Alembic, not to the plugin. Generate a migration and review it:</p>
+<pre><code>alembic revision --autogenerate -m "add change_tickets table"
+# read the generated file in alembic/versions/ before committing it
+alembic upgrade head        # the app container also runs migrate.py on start</code></pre>
+  <ul>
+    <li><code>alembic/env.py</code> imports every plugin, including disabled ones, so your models are in the metadata.</li>
+    <li><code>env.py</code> refuses to run if any plugin fails to import, because autogenerate would propose dropping that plugin's tables. Fix the import first.</li>
+    <li>Prefix table names with your plugin name to avoid clashes.</li>
+    <li>Don't name a column <code>metadata</code>. SQLAlchemy reserves that attribute on declarative models.</li>
+    <li>The old <code>migration.sql</code> mechanism has been removed. Don't ship one.</li>
+  </ul>
+
+  <h2 id="webhook">6. Receiving webhooks safely</h2>
+  <p>Webhook routes have no user session, so authenticate the sender with an HMAC signature. Use the core helper. It rejects a missing signature exactly like a wrong one,
+    and honours <code>WEBHOOK_REQUIRE_SIGNATURE</code>:</p>
+<pre><code>from typing import Optional
+
+from fastapi import Header, Request
+from audit_log import AuditAction, AuditLogger
+from webhook_signatures import verify_hmac_webhook
+
+# inside _routes():
+@self.router.post("/webhook")
+async def webhook(request: Request, x_signature: Optional[str] = Header(None),
+                  db: Session = Depends(get_db)):
+    """Ticket system calls this when a ticket changes state."""
+    raw = await request.body()                       # verify the exact bytes received
+    verify_hmac_webhook(source="change_tickets", body=raw,
+                        provided_signature=x_signature,       # "sha256=&lt;hex&gt;" or bare hex
+                        env_var="CHANGE_TICKETS_WEBHOOK_SECRET")   # raises 401 on failure
+    event = await request.json()
+    AuditLogger(db).log_success(actor="change_tickets_webhook",
+                                action=AuditAction.WEBHOOK_RECEIVE,
+                                resource_type="ticket", resource_id=event.get("key"))
+    return {"status": "ok"}</code></pre>
+
+  <h2 id="compliance">7. Adding a compliance framework</h2>
+  <p>Control frameworks are plugins too. A framework pack only registers its controls. Evidence review, attestations and reporting come from the compliance core.
+    This is the whole SOC 2 plugin, shortened:</p>
+<pre><code>from plugins.base import BasePlugin
+from core import register_framework
+
+CONTROLS = [
+    {"control_code": "CC8.1", "title": "Change Control Authorization",
+     "description": "Changes are authorized, tested and audited before release.",
+     "category": "Change Management Control"},
+    # ...
+]
+
+class SOC2FrameworkPlugin(BasePlugin):
+    name = "soc2"
+    version = "2.0.0"
+    description = "SOC2 Trust Services Criteria controls for the compliance core"
+
+    def setup(self):
+        # idempotent: existing controls (and their status) are left alone
+        register_framework("SOC2", "SOC2 Trust Services Criteria", CONTROLS, self.db_session)
+
+plugin_class = SOC2FrameworkPlugin</code></pre>
+  <p>To file evidence from your own plugin, call <code>submit_evidence(db, control_code=..., source_type=..., source_id=..., submitted_by=user["username"], details={...})</code> and commit.
+    Evidence always starts as <code>pending_review</code>, and a different person must review it.</p>
+
+  <h2 id="ui">8. Adding a page to the UI</h2>
+  <p>Put a <code>web/</code> directory with a <code>manifest.json</code> next to <code>plugin.py</code>. It is served at <code>/plugins/&lt;name&gt;/</code>, and the UI adds the page when the plugin is enabled.
+    You don't need to touch the core UI.</p>
+<pre><code>plugins/change_tickets/web/
+├── manifest.json
+├── section.html
+├── tickets.js
+└── tickets.css</code></pre>
+<pre><code>{
+  "section": "tickets",
+  "nav": {
+    "label": "Tickets",
+    "icon": "i-layers",
+    "group": "Overview",
+    "title": "Change tickets",
+    "subtitle": "ITSM tickets linked to changes"
+  },
+  "html": "section.html",
+  "scripts": ["tickets.js"],
+  "styles": ["tickets.css"]
+}</code></pre>
+  <p><code>section.html</code> is inserted into <code>&lt;section id="tickets-section"&gt;</code>. Scripts run in order after it, as classic scripts, so they can use the core helpers such as <code>esc()</code>:</p>
+<pre><code>registerPluginPage('tickets', { show: loadTickets });
+
+async function loadTickets() {
+  const id = document.getElementById('tickets-change-id').value;
+  const res = await fetch(`/api/plugins/change_tickets/changes/${encodeURIComponent(id)}`);
+  const rows = await res.json();
+  document.getElementById('tickets-list').innerHTML =
+    rows.map(t =&gt; `&lt;li&gt;${esc(t.ticket_key)}, linked by ${esc(t.linked_by)}&lt;/li&gt;`).join('');
+}</code></pre>
+  <p>Always pass data through <code>esc()</code> before you insert it as HTML. <code>plugins/tfstate_parser/web/</code> in the main repository is a complete example.</p>
+
+  <h2 id="test">9. Testing</h2>
+  <p>Because plugins depend only on <code>core</code>, you can import them without starting the app. Start with this check:</p>
+<pre><code>python -c "import plugins.change_tickets.plugin as p; print(p.plugin_class.name)"</code></pre>
+  <p>Then a unit test that mounts only your plugin on a bare FastAPI app and replaces authentication:</p>
+<pre><code># plugins/change_tickets/test_change_tickets.py
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from core import require_auth
+from plugins.change_tickets.plugin import ChangeTicketsPlugin
+
+
+def make_client(role="editor"):
+    app = FastAPI()
+    plugin = ChangeTicketsPlugin()
+    plugin.initialize(app, db_session=None)   # setup() + mount routes
+    app.dependency_overrides[require_auth] = lambda: {"username": "alice", "role": role}
+    return TestClient(app)
+
+
+def test_viewer_cannot_link():
+    r = make_client("viewer").post("/api/plugins/change_tickets/changes/CHG-1",
+                                   json={"ticket_key": "OPS-1"})
+    assert r.status_code == 403
+
+
+def test_health_without_config(monkeypatch):
+    monkeypatch.delenv("CHANGE_TICKETS_URL", raising=False)
+    p = ChangeTicketsPlugin(); p.setup()
+    assert p.health_check()["status"] == "unhealthy"</code></pre>
+  <p>For routes that touch the database, also override <code>get_db</code> with a session on a test database.
+    <code>plugins/fluxcd/test_fluxcd.py</code> shows how to do it. Run the tests the same way the project does:</p>
+<pre><code>docker compose exec -T -w /app app python -m pytest plugins/change_tickets -q
+docker compose exec -T -w /app app python -m pytest tests/unit -q</code></pre>
+
+  <h2 id="ship">10. Enabling, disabling and shipping</h2>
+  <table>
+    <tr><th>Setting</th><th>Effect</th></tr>
+    <tr><td><code>PLUGINS_ENABLED=a,b</code></td><td>Allowlist: only these plugins load.</td></tr>
+    <tr><td><code>PLUGINS_DISABLED=a,b</code></td><td>Skip these. Disabled plugins are not imported, so their dependencies don't need to be installed. This setting wins over <code>PLUGINS_ENABLED</code>.</td></tr>
+    <tr><td><code>PLUGINS_STRICT=true</code></td><td>Refuse to start if any plugin fails to import.</td></tr>
+  </table>
+  <p>Plugins are discovered only from <code>plugins/</code> inside the image. To ship one without forking Diffplane, build a small image on top of the official one:</p>
+<pre><code># Dockerfile
+FROM ghcr.io/diffplane/diffplane:latest
+COPY change_tickets/ /app/plugins/change_tickets/
+# if it needs extra packages:
+# RUN pip install --no-cache-dir some-client==1.2.3</code></pre>
+  <p>If the plugin adds tables, its Alembic revision must ship with it too. The cleanest way is to contribute the plugin upstream: open a pull request against <code>diffplane/diffplane</code>.</p>
+
+  <h2 id="rules">11. Rules and troubleshooting</h2>
+  <h3>Do</h3>
+  <ul>
+    <li>Import from <code>core</code>. Read configuration from environment variables.</li>
+    <li>Protect every route with <code>require_role</code>, and every webhook with <code>verify_hmac_webhook</code>.</li>
+    <li>Write an audit record for every state change, including refusals (<code>log_denial</code>) and failures (<code>log_failure</code>).</li>
+    <li>Give routes docstrings and <code>response_model</code>s. They become your plugin's API docs.</li>
+    <li>Fail closed. If you can't decide whether something is allowed, refuse it.</li>
+  </ul>
+  <h3>Don't</h3>
+  <ul>
+    <li>Don't import from <code>main</code>, create tables at runtime, or log request headers or tokens.</li>
+    <li>Don't accept an author, an approver or an approval status from a request body.</li>
+  </ul>
+  <h3>Troubleshooting</h3>
+  <table>
+    <tr><th>Symptom</th><th>Check</th></tr>
+    <tr><td>Plugin missing from <code>/api/plugins</code></td><td>Look under <code>failed</code> and <code>disabled</code> in that response, and in <code>docker compose logs app | grep -i plugin</code>. Check that <code>plugin_class</code> is defined in <code>plugin.py</code>.</td></tr>
+    <tr><td>Your code changes don't show</td><td>Python is baked into the image. Run <code>docker compose up -d --build app</code>.</td></tr>
+    <tr><td>Alembic refuses to run</td><td>A plugin fails to import. Run the <code>python -c "import plugins.&lt;name&gt;.plugin"</code> check.</td></tr>
+    <tr><td>404 on your routes</td><td>Make sure <code>self.router</code> is set inside <code>setup()</code>, and use the prefix <code>/api/plugins/&lt;name&gt;</code>.</td></tr>
+    <tr><td>401 on your webhook</td><td>The secret env var isn't set, or the sender signs a different body. Verify the raw bytes, not re-serialised JSON.</td></tr>
+  </table>
+</main>
+
+<footer class="site"><div class="inner">
+  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
+  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a>
+</div></footer>
+</body>
+</html>

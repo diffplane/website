@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Examples: Diffplane</title>
+  <meta name="description" content="How to use Diffplane: submit a change, attach a plan, approve, deploy, read the audit log, write a policy and connect CI.">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a href="./"><img class="logo-light" src="assets/img/logo.svg" alt="Diffplane"><img class="logo-dark" src="assets/img/logo-dark.svg" alt="Diffplane"></a>
+  <nav>
+    <a href="./">Overview</a>
+    <a href="examples.html" aria-current="page">Examples</a>
+    <a href="plugins.html">Writing plugins</a>
+    <a href="docs/">Docs</a>
+    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+  </nav>
+</div></header>
+
+<main>
+  <h1>Examples of use</h1>
+  <p class="lead">A change goes through its whole life from the command line: submit it, attach a plan, approve it, deploy it and audit it.
+    Then you'll write a policy and connect a CI system.</p>
+  <p>Every example assumes Diffplane runs at <code>http://localhost:8080</code> (see the <a href="./#quick-start">quick start</a>).
+    Everything here can also be done in the web UI.</p>
+
+  <div class="toc"><strong>On this page</strong>
+    <ol>
+      <li><a href="#auth">Sign in from the command line</a></li>
+      <li><a href="#change">Submit a change</a></li>
+      <li><a href="#plan">Attach a Terraform plan</a></li>
+      <li><a href="#approve">Approve with four eyes</a></li>
+      <li><a href="#deploy">Deploy and roll back</a></li>
+      <li><a href="#audit">Read and verify the audit log</a></li>
+      <li><a href="#policy">Write a policy in Rego</a></li>
+      <li><a href="#ci">Gate a GitLab or GitHub pipeline</a></li>
+      <li><a href="#api">Explore the API</a></li>
+    </ol>
+  </div>
+
+  <h2 id="auth">1. Sign in from the command line</h2>
+  <p>The API accepts the web UI's session cookie or a Keycloak bearer token. With the default basic auth, log in once per user and keep the cookie:</p>
+<pre><code>login() {  # usage: login &lt;user&gt; &lt;password&gt;  -&gt; writes &lt;user&gt;.cookies
+  curl -s -c "$1.cookies" -o /dev/null \
+       -d "username=$1&amp;password=$2" http://localhost:8080/login
+}
+login admin    adminpass
+login editor   editorpass
+login reviewer reviewerpass</code></pre>
+  <p>With Keycloak, send <code>-H "Authorization: Bearer $DIFFPLANE_TOKEN"</code> instead of <code>-b *.cookies</code>.</p>
+  <p class="note"><code>/login</code> allows 10 attempts per minute per IP. A script that logs in on every call will get HTTP 429, so reuse the cookie.</p>
+
+  <h2 id="change">2. Submit a change</h2>
+  <p>A change is the unit Diffplane reviews. Its author is always the user who submits it, and it can't be created as already approved.</p>
+<pre><code>curl -s -b admin.cookies -H 'Content-Type: application/json' \
+  http://localhost:8080/api/changes -d '{
+    "id": "CHG-1001",
+    "repository": "infra/payments",
+    "environment": "production",
+    "status": "pending",
+    "payload": {"title": "Open port 443 on payments SG", "ticket": "OPS-42"}
+  }'</code></pre>
+  <p>Ask OPA what it thinks of the change:</p>
+<pre><code>curl -s -b admin.cookies -X POST http://localhost:8080/api/changes/CHG-1001/evaluate-policy
+curl -s -b admin.cookies http://localhost:8080/api/changes/CHG-1001/risk</code></pre>
+  <p>Risk is scored 0–100: <em>low</em> under 30, <em>medium</em> under 60, <em>high</em> under 90, then <em>critical</em>.
+    Production, destroyed or replaced resources and detected drift all raise the score.</p>
+
+  <h2 id="plan">3. Attach a Terraform plan</h2>
+  <p>Reviewers approve what will actually happen, so attach the plan output to the change from your pipeline:</p>
+<pre><code>terraform plan -out=tf.plan
+terraform show -no-color tf.plan &gt; plan.txt
+
+jq -n --rawfile out plan.txt '{
+  change_id: "CHG-1001",
+  plan_type: "terraform",
+  plan_output: $out,
+  resources_added: 0, resources_changed: 1, resources_destroyed: 0
+}' | curl -s -b editor.cookies -H 'Content-Type: application/json' \
+       http://localhost:8080/api/plans -d @-</code></pre>
+  <p><code>plan_type</code> can also be <code>ansible</code> (for check-mode output) or <code>pulumi</code>.</p>
+
+  <h2 id="approve">4. Approve with four eyes</h2>
+  <p>A change becomes <code>approved</code> only when enough <em>distinct</em> people approve it, and the author can't be one of them.
+    <code>admin</code> wrote CHG-1001, so <code>editor</code> and <code>reviewer</code> approve it:</p>
+<pre><code>curl -s -b editor.cookies   -X POST http://localhost:8080/api/changes/CHG-1001/approve
+curl -s -b reviewer.cookies -X POST http://localhost:8080/api/changes/CHG-1001/approve
+
+# who approved, and how many are still needed
+curl -s -b admin.cookies http://localhost:8080/api/changes/CHG-1001/approvals</code></pre>
+  <p>If <code>admin</code> tries to approve their own change, the request is refused and the attempt is recorded in the audit log.
+    For changes bound to a commit, send <code>{"commit_sha": "&lt;sha&gt;"}</code> as the body. An approval counts only for the commit the reviewer saw.</p>
+  <p>To reject a change:</p>
+<pre><code>curl -s -b reviewer.cookies -X POST http://localhost:8080/api/changes/CHG-1001/reject</code></pre>
+
+  <h2 id="deploy">5. Deploy and roll back</h2>
+  <p>Deployment is refused unless the change is approved and policy allows it now. For example, production deploys are limited to weekday business hours outside freeze periods.</p>
+<pre><code>curl -s -b editor.cookies -H 'Content-Type: application/json' \
+  http://localhost:8080/api/changes/CHG-1001/deploy -d '{
+    "environment": "production",
+    "playbook_name": "site.yml",
+    "inventory": "production",
+    "datacenter": "dc1-local"
+  }'
+# -&gt; {"deployment_id": "...", "status": "pending", ...}
+
+curl -s -b editor.cookies http://localhost:8080/api/deployments/&lt;deployment_id&gt;
+curl -s -b editor.cookies http://localhost:8080/api/deployments/&lt;deployment_id&gt;/logs
+
+# after a successful deployment
+curl -s -b editor.cookies -X POST \
+  'http://localhost:8080/api/changes/CHG-1001/rollback?environment=production'</code></pre>
+  <p>If a repository has deploy settings configured, those supply the playbook and inventory, and you send only <code>environment</code>.</p>
+  <p class="note">HTTP 503 <code>policy could not be evaluated</code> means OPA is unreachable. Policy decisions fail closed by design.</p>
+
+  <h2 id="audit">6. Read and verify the audit log</h2>
+<pre><code># everything that happened to one change
+curl -s -b admin.cookies 'http://localhost:8080/api/audit-log?resource_id=CHG-1001'
+
+# all refused actions by one user
+curl -s -b admin.cookies 'http://localhost:8080/api/audit-log?actor=admin&amp;log_status=denied'
+
+# recompute the hash chain and report any record that was altered
+curl -s -b admin.cookies http://localhost:8080/api/audit-log/verify</code></pre>
+  <figure>
+    <img src="assets/img/audit-log.png" alt="Audit log: the author's attempt to approve their own change is recorded as denied" loading="lazy">
+    <figcaption>Refused actions are recorded too, such as an author trying to approve their own change.</figcaption>
+  </figure>
+  <p class="note">The chain detects tampering but doesn't prevent it. In production, also <code>REVOKE UPDATE, DELETE</code> on the audit and attestation tables.</p>
+
+  <h2 id="policy">7. Write a policy in Rego</h2>
+  <p>Policies are Rego files in the <code>policies/</code> directory. In Docker Compose that directory is bind-mounted, so an edit takes effect immediately.
+    You can also import a policy in <em>Settings &amp; Compliance</em>. This example blocks production deploys on Fridays after 15:00 UTC:</p>
+<pre><code>package diffplane.deployment_window
+
+import future.keywords.in
+
+no_friday_afternoon {
+    time.weekday(time.parse_rfc3339_ns(input.deployment.timestamp)) == "Friday"
+    [hour, _, _] := time.clock(time.parse_rfc3339_ns(input.deployment.timestamp))
+    hour &gt;= 15
+}
+
+allow {
+    input.deployment.environment == "production"
+    is_business_hours
+    not is_freeze_period
+    not no_friday_afternoon
+}</code></pre>
+  <p>Test policies with OPA before you ship them. The repository includes test files such as <code>policies/change_approval_test.rego</code>:</p>
+<pre><code>opa test policies/ -v</code></pre>
+
+  <h2 id="ci">8. Gate a GitLab or GitHub pipeline</h2>
+  <p>The CI plugins turn pipelines and merge/pull requests into changes and report the gate result back, so a pipeline waits until the change is approved.</p>
+  <h3>GitLab</h3>
+<pre><code># 1. connect Diffplane to GitLab (admin)
+curl -s -b admin.cookies -H 'Content-Type: application/json' \
+  http://localhost:8080/api/plugins/gitlab_cicd/connections -d '{
+    "connection_name": "my-gitlab",
+    "gitlab_url": "https://gitlab.com",
+    "access_token": "glpat-..."
+  }'
+
+# 2. register a project
+curl -s -b admin.cookies -H 'Content-Type: application/json' \
+  http://localhost:8080/api/plugins/gitlab_cicd/projects -d '{
+    "connection_id": 1,
+    "project_id": 12345,
+    "project_name": "payments",
+    "project_path": "infra/payments",
+    "require_approval": true,
+    "auto_approve_patterns": ["develop"]
+  }'</code></pre>
+  <p>3. In GitLab, open <em>Settings → Webhooks</em> and add the URL <code>https://&lt;your-diffplane&gt;/api/plugins/gitlab_cicd/webhook</code> with
+    <em>Pipeline</em> and <em>Job</em> events. Set its secret token to the value of <code>GITLAB_WEBHOOK_SECRET</code>.</p>
+  <h3>GitHub</h3>
+<pre><code>curl -s -b admin.cookies -H 'Content-Type: application/json' \
+  http://localhost:8080/api/plugins/github_actions/connections -d '{
+    "connection_name": "my-github", "access_token": "ghp_..."
+  }'
+curl -s -b admin.cookies -H 'Content-Type: application/json' \
+  http://localhost:8080/api/plugins/github_actions/repositories -d '{
+    "connection_id": 1, "owner": "myorg", "repo_name": "payments",
+    "require_approval": true
+  }'</code></pre>
+  <p>Point a GitHub webhook at <code>/api/plugins/github_actions/webhook</code> and sign it with <code>GITHUB_WEBHOOK_SECRET</code>. Unsigned webhooks are rejected with HTTP 401.</p>
+
+  <h2 id="api">9. Explore the API</h2>
+  <table>
+    <tr><th>What</th><th>Where</th></tr>
+    <tr><td>All APIs, with versions and endpoint counts</td><td><code>GET /api/apis</code></td></tr>
+    <tr><td>Core API docs</td><td><code>/api/apis/core/docs</code></td></tr>
+    <tr><td>One plugin's API docs</td><td><code>/api/plugins/&lt;name&gt;/docs</code></td></tr>
+    <tr><td>Loaded, failed and disabled plugins</td><td><code>GET /api/plugins</code></td></tr>
+    <tr><td>Readiness probe</td><td><code>GET /api/health/ready</code></td></tr>
+  </table>
+  <p>You can generate a typed client for any plugin from its OpenAPI document:</p>
+<pre><code>curl -s -b admin.cookies http://localhost:8080/api/plugins/gitlab_cicd/openapi.json &gt; gitlab_cicd.json
+npx @openapitools/openapi-generator-cli generate -i gitlab_cicd.json -g python -o clients/gitlab_cicd</code></pre>
+</main>
+
+<footer class="site"><div class="inner">
+  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
+  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a>
+</div></footer>
+</body>
+</html>
