@@ -56,15 +56,22 @@ an extra approver. Once approved, it deploys.</p>
 <tr>
 <td>Upload to a change</td>
 <td><code>POST /api/plugins/security_scan/changes/{id}/reports</code> (editor)</td>
-<td>A report for the change's current commit. Adds findings; never replaces CI or scanner results.</td>
+<td>A report for the change's current commit. Adds findings; never replaces CI or scanner results, nor an earlier upload.</td>
 </tr>
 <tr>
 <td>Upload to a commit</td>
 <td><code>POST /api/plugins/security_scan/reports?project_id=&amp;commit=&amp;ref=&amp;name=</code> (editor)</td>
-<td>The same, for a commit of a repository, without knowing the change: what a CI job of any tool posts. Changes on that commit are re-evaluated at once.</td>
+<td>The same, for a commit of a repository, without knowing the change: what a CI job of any tool posts. The commit must be the current commit of a change (404 otherwise). Changes on that commit are re-evaluated at once.</td>
 </tr>
 </tbody>
 </table></div>
+<p>What counts for a commit: from CI, the scanner and OSV, the newest result per source
+and tool (a newer run of the same tool supersedes the older one); <strong>every</strong> upload, so
+an upload only ever adds findings, and an empty or milder upload cannot hide what an
+earlier upload or another source reported. A finding reported by several sources (same
+fingerprint) counts once, at the <strong>highest</strong> severity any of them gave, with all their
+CVEs; the finding lists each source (and who uploaded it). Each result shows who
+created it (<code>created_by</code>).</p>
 <h3 id="report-formats">Report formats</h3>
 <p>The format is recognised by the content, not the file name:</p>
 <div class="table-wrap"><table>
@@ -190,11 +197,15 @@ results, and Settings → Security (also on the Security page) shows each source
 <li>a finding is past its <strong>fix deadline</strong> (<a href="#grace-periods">grace periods</a>);</li>
 <li>a package is under a <strong>denied license</strong> (<a href="#sbom-and-license-policy">license policy</a>).</li>
 </ul>
-<p>Findings with an approved <a href="#mitigations">mitigation</a> are left out of all of these.</p>
+<p>Findings with an approved <a href="#mitigations">mitigation</a> that still covers them are left
+out of all of these.</p>
+<p>A commit with <strong>no</strong> completed security result has level <code>unknown</code>. Not scanned is not
+clean: for a production change (<code>input.change.environment == &quot;production&quot;</code>, per deploy
+target) <code>unknown</code> also asks for the third approver.</p>
 <p>Then, through the policy engine (<code>input.change.security</code>):</p>
 <ul>
 <li><code>policies/change_approval.rego</code>: <code>required_approvers = 3</code> (instead of 2), for every
-deploy target;</li>
+deploy target (and for <code>unknown</code> on production targets);</li>
 <li><code>policies/risk_assessment.rego</code>: <code>security_risk</code> = +30 (KEV) +20 (exploit) +10 (new
 high/critical) +15 (past a fix deadline) +10 (denied license), shown in the risk
 explanation;</li>
@@ -267,7 +278,7 @@ not be held against a repository's commits, and who agreed:</p>
 <tr>
 <td><code>false_positive</code></td>
 <td>The finding is wrong (the scanner misread the code, a test fixture, ...)</td>
-<td>optional</td>
+<td>by default after <code>SECURITY_FALSE_POSITIVE_DAYS</code> (180)</td>
 </tr>
 <tr>
 <td><code>compensating_control</code></td>
@@ -289,8 +300,10 @@ days (at most <code>SECURITY_MITIGATION_MAX_DAYS</code>, 365).</li>
 <li>A <strong>security approver</strong> approves or rejects it. Security approvers are a role of
 their own, assigned by name by an admin (Security → Mitigations, or
 <code>PUT /approvers/{username}</code>), apart from viewer/editor/admin: deciding about risk is
-not a matter of rank. The proposer can never decide their own proposal, and an
-admin who is not a security approver cannot either. A rejection needs a reason.</li>
+not a matter of rank. The proposer can never decide their own proposal, nor can an
+author (<code>services.approvals.change_authors</code>) of the change it was proposed from or
+of any open change of the repository that carries the finding; an admin who is not
+a security approver cannot either. A rejection needs a reason.</li>
 <li>Once approved, the finding is still listed (marked with the mitigation) but no longer
 counts: not in the counts, the level, the KEV/exploit numbers, the grace periods or
 the policy input. Open changes of the repository are re-evaluated at once.</li>
@@ -299,6 +312,17 @@ security approver or an admin <strong>revokes</strong> it; a proposal can be wit
 proposer. The finding counts again immediately, and changes approved under the
 mitigation go back to review if they now need a third approver.</li>
 </ol>
+<p>A mitigation records the <strong>worst view</strong> of its finding when proposed: the highest
+severity any source reported for the fingerprint in the repository (CI, scanner, OSV,
+uploads), all its CVEs, whether one is in CISA KEV or has a public exploit, and the
+sources (shown to the approver). It covers the finding only as seen then: if the
+finding is later reported at a higher severity, or gains a KEV entry or public exploit
+the mitigation did not record, it counts again (<code>mitigation.needs_reapproval</code> on the
+finding) and a new mitigation can be proposed, which supersedes the old one. If the
+finding is seen worse between proposal and approval, the approval is refused (400) and
+the mitigation updated, so the approver decides on what holds now.</p>
+<p>False positives approved before they had to expire lapse <code>SECURITY_FALSE_POSITIVE_DAYS</code>
+after their decision.</p>
 <p>A mitigation applies to one finding (its fingerprint) in one repository, so it follows
 the finding across commits and branches. It lapses by itself when the finding changes:
 a vulnerability's fingerprint is CVE + package + version, so upgrading the package to
@@ -407,6 +431,11 @@ the Security page counts changes past a fix deadline.</p>
 <td>Longest a mitigation may last</td>
 </tr>
 <tr>
+<td><code>SECURITY_FALSE_POSITIVE_DAYS</code></td>
+<td>180</td>
+<td>How long a false positive lasts when no expiry is given (at most the maximum above)</td>
+</tr>
+<tr>
 <td><code>SECURITY_LICENSE_DENY</code></td>
 <td><code>AGPL-*,SSPL-*,BUSL-*</code></td>
 <td>Licenses that make a package a high finding</td>
@@ -462,7 +491,7 @@ the Security page counts changes past a fix deadline.</p>
 <td>POST</td>
 <td><code>/reports?project_id=&amp;commit=&amp;ref=&amp;name=</code></td>
 <td>editor</td>
-<td>Upload a report for a commit of a repository</td>
+<td>Upload a report for the current commit of a change, by repository and commit</td>
 </tr>
 <tr>
 <td>GET</td>

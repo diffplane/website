@@ -129,6 +129,31 @@ seconds instead of at the next poll</li>
 reloads by itself when a sync finishes. Polling (<code>GITLAB_RELEASE_SYNC_INTERVAL_SECONDS</code>)
 stays on as the fallback for missed deliveries, and is the only route when GitLab
 cannot reach Diffplane (e.g. <a href="http://gitlab.com">gitlab.com</a> and a Diffplane on a laptop).</p>
+<h4 id="release-changes-and-their-authors">Release changes and their authors</h4>
+<p>Each release branch is one Change, created by <code>gitlab-sync</code>. Its authors -- who may
+not approve it (four-eyes, <code>services.approvals.change_authors</code>) -- are recorded in
+the Change's payload <code>authors</code>:</p>
+<ul>
+<li>the authors of MRs merged into the release branch;</li>
+<li>the <strong>author and committer of every commit</strong> on the branch that is not on the
+project's default branch: GitLab's compare from the merge base of the branch and the
+default branch to the branch head. This covers direct pushes, cherry-picks (the
+original author and whoever picked it), and MRs that reached the release via another
+branch such as <code>develop</code>.</li>
+</ul>
+<p>Commits name people by email. An email is resolved to a GitLab username from a GitLab
+noreply address (<code>123-jdoe@users.noreply.gitlab.com</code>) or through <code>GET /users?search=</code>
+(results cached an hour). GitLab only matches <strong>public</strong> emails unless the
+connection's token belongs to an admin, so many emails stay unresolved. An unresolved
+email is never dropped: it is listed in <code>authors</code> under the email itself (with
+<code>&quot;unresolved&quot;: true</code>) and in <code>unresolved_authors</code>. To bind it to a Diffplane user, add
+a VCS identity with the email as the external username. Until then it blocks only a
+Diffplane user whose name is that email.</p>
+<p>Limits: committers include whoever merged an MR through the GitLab UI (the merge or
+squash commit), so release managers who merge are authors too. Without a merge base
+(unrelated histories) the branch's last 100 commits are used. The base is the merge
+base, not the last deployed commit: commits already on the default branch are not
+counted. <code>authors_base</code> in the payload records the base used.</p>
 <h3 id="4-approval-gates">4. Approval Gates</h3>
 <p>Control which pipelines require manual approval:</p>
 <pre><code class="language-python"># Configuration
@@ -327,9 +352,32 @@ curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/123/refresh
 </table></div>
 <h2 id="configuration">Configuration</h2>
 <h3 id="environment-variables">Environment Variables</h3>
-<pre><code class="language-bash"># No specific environment variables required
-# All configuration is done via API
-</code></pre>
+<p>Connections are configured through the API. Two optional variables control TLS
+for calls to the GitLab API:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GITLAB_VERIFY_TLS</code></td>
+<td><code>true</code></td>
+<td>Verify GitLab's TLS certificate. <code>false</code> disables verification (lab servers with self-signed certificates only)</td>
+</tr>
+<tr>
+<td><code>GITLAB_CA_BUNDLE</code></td>
+<td>unset</td>
+<td>CA file to verify GitLab's certificate against (private CA)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Certificate verification used to be disabled for every GitLab call, which let anyone
+on the network path impersonate GitLab and read the access token. It is now on by
+default; a self-hosted GitLab with a private CA needs <code>GITLAB_CA_BUNDLE</code>.</p>
 <h3 id="database-tables">Database Tables</h3>
 <p>The plugin creates 4 tables:</p>
 <ol>

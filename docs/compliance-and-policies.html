@@ -43,9 +43,23 @@
                                                               │ OPA Agent │
                                                               └───────────┘
 </code></pre>
+<blockquote>
+<p><strong>Policies are code, reviewed like code.</strong> Rego decides how many approvers a change
+needs and when deployments may run. Importing it through the API let one person --
+originally any editor -- change those rules for everyone, effective at once, with no
+second pair of eyes. The import and delete API is therefore <strong>off by default</strong>
+(<code>POLICY_IMPORT_ENABLED=false</code>): change <code>policies/</code> through a reviewed commit, and
+mount the directory read-only into both the app and OPA. The Helm chart refuses to
+render with the API enabled. The steps below describe the API when a development
+stack turns it back on; it is then admin-only and every import and deletion is
+audited.</p>
+<p>OPA's own REST API is protected too: run OPA with <code>--authentication=token --authorization=basic</code> and give it and Diffplane the same <code>OPA_TOKEN</code>
+(<code>policies/system/authz.rego</code>). Without that, anyone who can reach OPA's port can
+replace the policies directly.</p>
+</blockquote>
 <ol>
 <li>
-<p><strong>Policy Injection</strong>: Policies can be imported directly via the <strong>Settings &amp; Compliance</strong> tab or the REST API.</p>
+<p><strong>Policy Injection</strong>: With <code>POLICY_IMPORT_ENABLED=true</code>, policies can be imported via the <strong>Settings &amp; Compliance</strong> tab or the REST API.</p>
 </li>
 <li>
 <p><strong>Validation</strong>: Before anything is written, the policy is compile-checked by uploading it to
@@ -87,7 +101,7 @@ yourself, carry that flag across.</p>
 <ul>
 <li><strong>Method</strong>: <code>POST</code></li>
 <li><strong>Path</strong>: <code>/api/policies/import</code></li>
-<li><strong>Access</strong>: Editor / Admin Roles</li>
+<li><strong>Access</strong>: Admin only, and only with <code>POLICY_IMPORT_ENABLED=true</code> (otherwise 403, recorded as a denial)</li>
 <li><strong>Payload</strong>:<pre><code class="language-json">{
   &quot;name&quot;: &quot;sox_compliance.rego&quot;,
   &quot;content&quot;: &quot;package diffplane.compliance\n\ndefault allow = false...&quot;
@@ -99,7 +113,7 @@ yourself, carry that flag across.</p>
 <ul>
 <li><strong>Method</strong>: <code>DELETE</code></li>
 <li><strong>Path</strong>: <code>/api/policies/{filename}</code></li>
-<li><strong>Access</strong>: Admin Role only</li>
+<li><strong>Access</strong>: Admin only, and only with <code>POLICY_IMPORT_ENABLED=true</code>; audited</li>
 </ul>
 <hr />
 <h2 id="3-financial-compliance-policy-examples">3. Financial Compliance Policy Examples</h2>

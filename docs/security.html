@@ -55,9 +55,25 @@ configuration in <code>docker-compose.yml</code> as it would be used in producti
 <p>Out of scope:</p>
 <ul>
 <li>The fixed development secrets and demo users in <code>docker-compose.yml</code> and
-<code>docker-compose.minimal.yml</code>. They are documented as local-only.</li>
+<code>docker-compose.minimal.yml</code>. They are documented as local-only, and the app
+refuses to start with them in production (<code>DIFFPLANE_ENV=PROD</code>).</li>
+<li>Development features on an installation without <code>DIFFPLANE_ENV=PROD</code> (any other
+value, or none): unsigned approvals and deployment orders are accepted there by
+design. Production installations must set <code>PROD</code>. Reports that a production installation can be made to accept them, or that a
+database which has run in production starts in development mode, are in scope.</li>
+<li>A Postgres superuser disabling the append-only triggers. That is detected
+(signatures, exported checkpoints), not prevented; see
+<a href="tamper-evident-ledger.html">TAMPER_EVIDENT_LEDGER.md</a>.</li>
 <li>Deployments that disable a safety default (<code>OPA_FAIL_OPEN=true</code>,
-<code>WEBHOOK_REQUIRE_SIGNATURE=false</code>, <code>COOKIE_SECURE=false</code> over HTTPS).</li>
+<code>WEBHOOK_REQUIRE_SIGNATURE=false</code>, <code>COOKIE_SECURE=false</code> over HTTPS,
+<code>POLICY_IMPORT_ENABLED=true</code>, <code>ARGOCD_ALLOW_DIRECT_SYNC=true</code>,
+<code>REQUIRE_GOVERNANCE_SIGNATURES=false</code>, an app connecting as the schema owner).</li>
+</ul>
+<p><strong>In scope, explicitly:</strong> any way for a user of the UI or API, or someone holding
+only the application's database login, to get a change deployed without two
+genuine approvals of exactly what runs, or to alter or remove a governance record
+without verification noticing.</p>
+<ul>
 <li>Vulnerabilities in third-party services Diffplane integrates with; report those
 upstream.</li>
 </ul>

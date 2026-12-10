@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diffplane Helm chart: Diffplane docs</title>
-  <meta name="description" content="The chart installs the image published by each release, ghcr.io/diffplane/diffplane:&lt;appVersion&gt;. Override image.repository and image.tag to use your own build.">
+  <meta name="description" content="The chart installs the image published by each release, ghcr.io/diffplane/diffplane:&lt;appVersion&gt;. Override image.repository, image.tag and image.digest to use your own build.">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -25,22 +25,65 @@
   <p class="crumbs"><a href="../docs/">Docs</a> / Diffplane Helm chart</p>
 <h1 id="diffplane-helm-chart">Diffplane Helm chart</h1>
 <p>The chart installs the image published by each release,
-<code>ghcr.io/diffplane/diffplane:&lt;appVersion&gt;</code>. Override <code>image.repository</code> and
-<code>image.tag</code> to use your own build.</p>
-<pre><code class="language-bash"># ATTESTATION_SIGNING_KEY: generate with scripts/generate_signing_key.py
+<code>ghcr.io/diffplane/diffplane:&lt;appVersion&gt;</code>. Override <code>image.repository</code>,
+<code>image.tag</code> and <code>image.digest</code> to use your own build.</p>
+<h2 id="published-charts">Published charts</h2>
+<p>Every Diffplane release (a <code>v*.*.*</code> tag) publishes this chart once its images are
+built, pushed and attested (<code>.github/workflows/release.yml</code>, job <code>chart</code>):</p>
+<ul>
+<li>chart <code>version</code> = <code>appVersion</code> = the Diffplane version, so chart <code>X.Y.Z</code> runs
+Diffplane <code>X.Y.Z</code>;</li>
+<li><code>image.digest</code> is pinned to the digest that release built: re-tagging the image
+later cannot change what a chart release deploys;</li>
+<li>the chart must pass <code>scripts/check-chart.sh</code> (lint, render, safety guards);</li>
+<li>published versions are never overwritten;</li>
+<li>it is signed with cosign, keyless, by the release workflow.</li>
+</ul>
+<pre><code class="language-bash">helm install diffplane oci://ghcr.io/diffplane/charts/diffplane --version &lt;version&gt; ...
+
+cosign verify ghcr.io/diffplane/charts/diffplane:&lt;version&gt; \
+  --certificate-identity-regexp '^https://github.com/diffplane/diffplane/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+</code></pre>
+<p>The first release creates <code>ghcr.io/diffplane/charts/diffplane</code> as a private package,
+like the repository; make it public in its package settings when others should
+install it. Install from a local checkout (<code>deploy/helm/diffplane</code>) the same way,
+with your own image settings.</p>
+<pre><code class="language-bash"># Two database roles: the schema owner runs migrations; the application connects as
+# an unprivileged role that cannot rewrite approvals or the audit log. Neither should
+# be a Postgres superuser.
+kubectl create secret generic diffplane-migrations \
+  --from-literal=MIGRATION_DATABASE_URL='postgresql://diffplane_owner:…@postgres:5432/diffplane' \
+  --from-literal=DIFFPLANE_APP_DB_PASSWORD='…'      # migrate.py creates/updates diffplane_app
+
+# ATTESTATION_SIGNING_KEY / GOVERNANCE_SIGNING_KEY: scripts/generate_signing_key.py
+#   (or SIGNER_BACKEND=vault-transit with VAULT_TRANSIT_TOKEN, so the key stays in Vault)
 # BASIC_AUTH_USERS: hash each password with scripts/hash_password.py
 kubectl create secret generic diffplane-secrets \
-  --from-literal=DATABASE_URL='postgresql://diffplane:…@postgres:5432/diffplane' \
+  --from-literal=DATABASE_URL='postgresql://diffplane_app:…@postgres:5432/diffplane' \
   --from-literal=SESSION_SECRET=&quot;$(python -c 'import secrets; print(secrets.token_urlsafe(48))')&quot; \
   --from-literal=LEDGER_HMAC_KEY=&quot;$(python -c 'import secrets; print(secrets.token_urlsafe(48))')&quot; \
   --from-literal=ATTESTATION_SIGNING_KEY='…' \
+  --from-literal=GOVERNANCE_SIGNING_KEY='…' \
+  --from-literal=OPA_TOKEN=&quot;$(python -c 'import secrets; print(secrets.token_urlsafe(32))')&quot; \
   --from-literal=BASIC_AUTH_USERS='admin:scrypt.…:admin'
 
 helm install diffplane deploy/helm/diffplane \
   --set existingSecret=diffplane-secrets \
-  --set config.OPA_SERVER=http://opa:8181
+  --set migrations.existingSecret=diffplane-migrations \
+  --set config.OPA_SERVER=http://opa:8181 \
+  --set config.AUDIT_ANCHOR_URL=https://collector.example/diffplane-checkpoints
 </code></pre>
-<p><code>SESSION_SECRET</code> and <code>DATABASE_URL</code> are required; the application exits without them.</p>
+<p>The application refuses to start without <code>SESSION_SECRET</code>, <code>DATABASE_URL</code>,
+<code>LEDGER_HMAC_KEY</code> and a governance signing key, and with any published development
+value or demo password (<code>core/startup_checks.py</code>).</p>
+<p><strong>Why two roles.</strong> Approval decisions, the audit log and its checkpoints,
+attestations and signed release notes are append-only: a trigger refuses <code>UPDATE</code>,
+<code>DELETE</code> and <code>TRUNCATE</code>. The trigger only holds if the application cannot disable it,
+which means the application must not own the tables. <code>migrations.existingSecret</code> is
+read by the migration Job alone; app pods never receive the owner's credentials.
+Without it the Job migrates as <code>DATABASE_URL</code> and the database-level guarantee does
+not hold. See <a href="tamper-evident-ledger.html">TAMPER_EVIDENT_LEDGER.md</a>.</p>
 <hr />
 <h2 id="scaling">Scaling</h2>
 <p><code>replicaCount</code> defaults to 2 and scales freely. Deployments are a durable queue: the
@@ -149,6 +192,32 @@ reason. Its default is a relative path that resolves inside <code>/app</code>, w
 read-only here — saving notification settings would fail with a permission error.</p>
 </blockquote>
 <hr />
+<h2 id="receptor-controller-optional">Receptor controller (optional)</h2>
+<p><code>receptor.enabled=true</code> adds a Receptor controller for running Ansible on execution
+nodes outside the cluster, secured end to end:</p>
+<ul>
+<li>the controller dials <code>receptor.peers</code> (or listens, <code>receptor.listener</code>) over mutual
+TLS with the mesh CA, and <strong>signs</strong> the work it submits; nodes configured with
+<code>verifysignature: true</code> run nothing else;</li>
+<li>web and worker pods reach it through a mutual-TLS front
+(<code>scripts/receptor_control_tls.py</code>) with a client certificate, never in plaintext;</li>
+<li>certificates come from three Secrets, one per consumer, created with
+<code>scripts/receptor-pki.sh</code> (<code>receptor.secrets.provider: kubernetes</code>, the default, or
+<code>aws</code> for Secrets Manager through the Secrets Store CSI driver);</li>
+<li><code>receptor.secrets.ca</code> is optional and mounted on the web pods only: with it admins
+can issue node install bundles from Diffplane (audited, key never stored).</li>
+</ul>
+<pre><code class="language-bash">scripts/receptor-pki.sh ./pki --controller-dns diffplane-receptor   # then run the printed kubectl commands
+helm upgrade diffplane oci://ghcr.io/diffplane/charts/diffplane --version &lt;version&gt; --reuse-values \
+  --set receptor.enabled=true \
+  --set receptor.secrets.client=diffplane-receptor-client \
+  --set receptor.secrets.controller=diffplane-receptor-controller \
+  --set receptor.secrets.ca=diffplane-receptor-ca \
+  --set 'receptor.peers[0].address=exec-01.dc1.example.com:27199'
+</code></pre>
+<p>The controller is a single replica on purpose (Receptor keeps work-unit state in its
+datadir, a PVC), with <code>Recreate</code> so two controllers never share a node ID. See
+<a href="receptor-integration.html#securing-the-mesh">RECEPTOR_INTEGRATION.md</a>.</p>
 <h2 id="guards">Guards</h2>
 <p>The chart fails to render, rather than deploying something that misbehaves:</p>
 <div class="table-wrap"><table>
@@ -171,6 +240,18 @@ read-only here — saving notification settings would fail with a permission err
 <td>No <code>existingSecret</code> and no <code>secrets</code></td>
 <td>the application cannot start without <code>SESSION_SECRET</code> and <code>DATABASE_URL</code></td>
 </tr>
+<tr>
+<td><code>config.REQUIRE_GOVERNANCE_SIGNATURES: &quot;false&quot;</code> in production</td>
+<td>production never accepts anything unsigned</td>
+</tr>
+<tr>
+<td><code>receptor.enabled</code> without <code>receptor.secrets.client</code>/<code>controller</code>, without any execution node, with an unknown <code>secrets.provider</code>, or <code>aws</code> without a region</td>
+<td>the controller would run without its certificates or reach nothing</td>
+</tr>
+<tr>
+<td><code>config.POLICY_IMPORT_ENABLED: &quot;true&quot;</code></td>
+<td>one admin could rewrite approval and deployment-window policies through the API, effective at once; manage <code>policies/</code> in version control</td>
+</tr>
 </tbody>
 </table></div>
 <hr />
@@ -182,10 +263,13 @@ environment: register them as backends through the <code>secrets_manager</code> 
 <p>Also absent: HorizontalPodAutoscaler — the queue makes it safe, but a useful metric
 for it is deployment queue depth rather than CPU, so it is left to you. NetworkPolicy
 is worth adding for your environment; the useful rules depend on where Postgres, OPA
-and Vault sit.</p>
+and Vault sit. At minimum, only Diffplane should reach OPA, Receptor and the Terraform
+executor: each can change what gets deployed. OPA and the executor also require a
+token (<code>OPA_TOKEN</code>, <code>TERRAFORM_EXECUTOR_TOKEN</code>).</p>
 <hr />
 <h2 id="verifying-a-render">Verifying a render</h2>
-<pre><code class="language-bash">helm lint deploy/helm/diffplane
+<pre><code class="language-bash">scripts/check-chart.sh            # lint, render and every safety guard (as CI runs it)
+helm lint deploy/helm/diffplane
 helm template diffplane deploy/helm/diffplane -f your-values.yaml | kubectl apply --dry-run=client -f -
 </code></pre>
 

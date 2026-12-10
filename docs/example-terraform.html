@@ -32,6 +32,48 @@
 </ul>
 <h2 id="usage">Usage</h2>
 <p>The terraform executor will mount this directory and execute terraform commands within it.</p>
+<h2 id="executor-authentication">Executor authentication</h2>
+<p><code>terraform_server.py</code> runs <code>terraform apply</code>/<code>destroy</code> for whoever calls it, so it
+requires a shared bearer token:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Where</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EXECUTOR_TOKEN</code></td>
+<td>executor</td>
+<td>Shared secret. Every request except <code>GET /healthz</code> must send <code>Authorization: Bearer &lt;token&gt;</code> (compared in constant time); others get <code>401</code></td>
+</tr>
+<tr>
+<td><code>EXECUTOR_ALLOW_UNAUTHENTICATED</code></td>
+<td>executor</td>
+<td>Default <code>false</code>. Without <code>EXECUTOR_TOKEN</code> the server refuses to start unless this is <code>true</code> (local experiments only)</td>
+</tr>
+<tr>
+<td><code>TERRAFORM_EXECUTOR_TOKEN</code></td>
+<td>Diffplane app</td>
+<td>The same token; the <code>terraform_executor</code> plugin sends it on every call</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>GET /healthz</code> stays unauthenticated so container health checks work; it reports only
+status and executor ID.</p>
+<p>Generate a token with e.g. <code>python3 -c 'import secrets; print(secrets.token_urlsafe(32))'</code>.</p>
+<h2 id="approval-gate">Approval gate</h2>
+<p>Through the <code>terraform_executor</code> plugin (<code>POST /api/plugins/terraform_executor/execute</code>),
+read-only commands (<code>plan</code>, <code>validate</code>, <code>show</code>, <code>output</code>) need the editor role. Any
+other command (<code>apply</code>, <code>destroy</code>, <code>import</code>, ...) needs <code>change_id</code> of a change that
+is approved for the targeted environment (<code>environment</code>, default the change's own),
+must pass the OPA deployment window (fail-closed: an unreachable OPA or a decision
+without <code>allow: true</code> refuses it), and is audited whether allowed or refused, with
+<code>triggered_by</code> recorded. The call goes to the registered executor's <code>address</code>.
+Variable values are sent to the executor but not stored or returned; executions show
+only <code>variable_names</code>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/examples/terraform/README.md">examples/terraform/README.md</a></p>
 </main>

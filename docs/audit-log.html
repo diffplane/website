@@ -360,17 +360,21 @@ async def approve_change(
         )
 </code></pre>
 <h2 id="querying-audit-logs">Querying Audit Logs</h2>
-<h3 id="api-endpoint">API endpoint</h3>
-<p>There is one audit endpoint, and it returns a <strong>bare JSON array</strong> rather than a
-wrapped object:</p>
+<h3 id="api-endpoints">API endpoints</h3>
+<p>The query endpoint returns a <strong>bare JSON array</strong> rather than a wrapped object:</p>
 <pre><code>GET /api/audit-log?actor=&amp;action=&amp;resource_type=&amp;resource_id=&amp;log_status=&amp;limit=100&amp;offset=0
 </code></pre>
-<p>Access is <code>viewer</code> and above. Each element carries <code>id</code>, <code>timestamp</code>, <code>actor</code>,
+<p>Access is <code>viewer</code> and above; <code>limit</code> is capped at 1000. Each element carries <code>id</code>, <code>timestamp</code>, <code>actor</code>,
 <code>actor_role</code>, <code>action</code>, <code>resource_type</code>, <code>resource_id</code>, <code>status</code>, <code>details</code> and
 <code>remote_ip</code>.</p>
 <pre><code class="language-bash">curl -s -b cookies.txt \
   &quot;localhost:8080/api/audit-log?resource_id=change-001&amp;action=change.approve&amp;limit=5&quot; \
   | python3 -m json.tool
+</code></pre>
+<p>Two more, both admin-only, check integrity (see
+<a href="tamper-evident-ledger.html">TAMPER_EVIDENT_LEDGER.md</a>):</p>
+<pre><code>GET  /api/audit-log/verify        # whole chain + every signed checkpoint
+POST /api/audit-log/checkpoints   # record and export a signed checkpoint now
 </code></pre>
 <p>Filtering by time range, and the per-actor and per-resource convenience endpoints
 sketched below, are <strong>not implemented</strong>. <code>AuditLogger.query_logs()</code> supports
@@ -636,17 +640,21 @@ def export_audit_logs_csv(output_file, start_date, end_date):
 <p><strong>Use structured details</strong>: Store JSON in details field</p>
 </li>
 <li>
-<p><strong>Never modify logs</strong>: Audit records are append-only and <strong>tamper-evident</strong>.
-Each record stores the hash of its predecessor, keyed with <code>LEDGER_HMAC_KEY</code>, so a
-modified, deleted or reordered record breaks the chain from that point on.
-<code>GET /api/audit-log/verify</code> (admin) reports where.</p>
-<p>This makes tampering <em>detectable</em>, not <em>impossible</em>: a database write can still
-alter a row. Because the chain hash is an HMAC rather than a plain digest, an
-attacker cannot repair the break without <code>LEDGER_HMAC_KEY</code> — so keep that key
-outside the database's blast radius. For prevention rather than detection, combine
-it with <code>REVOKE UPDATE, DELETE</code> and shipping to WORM storage.</p>
-<p>Records written before chaining was introduced have no hash. They are reported as
-<code>records_unchained</code> rather than silently counted as verified.</p>
+<p><strong>Never modify logs</strong>: Audit records are append-only and <strong>tamper-evident</strong>.</p>
+<ul>
+<li><em>Append-only</em>: the application's database role may only <code>SELECT</code> and <code>INSERT</code>
+on <code>audit_log</code>, and a trigger refuses <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> for
+everyone (migration 0018). Only the schema owner or a superuser can disable it.</li>
+<li><em>Tamper-evident</em>: each record stores the HMAC (<code>LEDGER_HMAC_KEY</code>) of its
+predecessor, so a modified, deleted, inserted or reordered record breaks the
+chain. <code>GET /api/audit-log/verify</code> (admin) walks the whole chain.</li>
+<li><em>Checkpointed</em>: every <code>AUDIT_CHECKPOINT_INTERVAL_SECONDS</code> the chain head is
+signed with the governance key and exported (<code>AUDIT_ANCHOR_FILE</code>,
+<code>AUDIT_ANCHOR_URL</code>). Deleting the newest records, or rebuilding the chain with
+the HMAC key, contradicts an exported checkpoint.</li>
+</ul>
+<p>Records written before chaining was introduced have no hash and are counted as
+unchained. A hash-less record <em>after</em> the chain began is reported as tampering.</p>
 <p>Full detail, including key handling and what to do when verification fails:
 <a href="tamper-evident-ledger.html">TAMPER_EVIDENT_LEDGER.md</a>.</p>
 </li>
@@ -675,32 +683,26 @@ CREATE TABLE audit_log_2026_05 PARTITION OF audit_log
     FOR VALUES FROM ('2026-05-01') TO ('2026-06-01');
 </code></pre>
 <h3 id="archiving-old-logs">Archiving Old Logs</h3>
-<pre><code class="language-python">def archive_old_logs(cutoff_days=365):
-    &quot;&quot;&quot;Archive logs older than cutoff_days to separate table&quot;&quot;&quot;
-    
-    cutoff_date = datetime.now() - timedelta(days=cutoff_days)
-    
-    # Copy to archive
-    db.execute(&quot;&quot;&quot;
-        INSERT INTO audit_log_archive 
-        SELECT * FROM audit_log 
-        WHERE timestamp &lt; :cutoff
-    &quot;&quot;&quot;, {&quot;cutoff&quot;: cutoff_date})
-    
-    # Delete from main table
-    deleted = db.execute(&quot;&quot;&quot;
-        DELETE FROM audit_log 
-        WHERE timestamp &lt; :cutoff
-    &quot;&quot;&quot;, {&quot;cutoff&quot;: cutoff_date})
-    
-    db.commit()
-    
-    print(f&quot;Archived {deleted.rowcount} audit logs older than {cutoff_days} days&quot;)
+<p>Rows cannot be deleted by the application: the table is append-only. Retention means
+exporting and keeping, not deleting. If old rows must be pruned, do it as the schema
+owner in a maintenance window, and only up to a signed checkpoint so verification can
+still anchor the retained chain:</p>
+<pre><code class="language-bash"># 1. Record a checkpoint now and note its head_id
+python scripts/audit_integrity.py checkpoint
+
+# 2. Export everything up to it (e.g. the CSV export above), then, as the owner:
+#    ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only;
+#    DELETE FROM audit_log WHERE id &lt;= &lt;head_id&gt;;
+#    ALTER TABLE audit_log ENABLE TRIGGER audit_log_append_only;
+
+# 3. Confirm the retained chain still verifies against the checkpoint
+python scripts/audit_integrity.py verify --anchors /path/to/audit-anchors.jsonl
 </code></pre>
 <h2 id="security-considerations">Security Considerations</h2>
 <ol>
-<li><strong>Access control</strong>: Only admins can query audit logs</li>
-<li><strong>Tamper detection</strong>: Consider cryptographic signatures</li>
+<li><strong>Access control</strong>: Viewers can query the audit log; verification and
+checkpoints are admin-only</li>
+<li><strong>Tamper detection</strong>: Keyed hash chain plus signed, exported checkpoints (above)</li>
 <li><strong>Retention policies</strong>: Define how long to retain logs</li>
 <li><strong>PII handling</strong>: Be careful with personal data in logs</li>
 <li><strong>Export security</strong>: Encrypt exported audit logs</li>

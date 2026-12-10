@@ -284,6 +284,10 @@ ansible-playbook -i inventory/prod site.yml --check --diff \
 </code></pre>
 <p><strong>From the UI:</strong> in <strong>Check run</strong>, choose the log file, type the environment, and
 click <strong>Upload</strong>.</p>
+<p>A check run is evidence about a specific commit. When the change tracks one, a
+<code>commit_sha</code> that differs from the change's head is refused with 409 -- a dry run
+of other code cannot stand in for the one being approved. Without <code>commit_sha</code> the
+change's head is recorded.</p>
 <p><code>push_check_run.py</code> uses only the Python standard library. It authenticates with
 <code>DIFFPLANE_TOKEN</code> (a Keycloak bearer token) or with <code>DIFFPLANE_USER</code> /
 <code>DIFFPLANE_PASSWORD</code>, needs an editor, and picks up <code>CI_COMMIT_SHA</code> / <code>CI_JOB_URL</code>.

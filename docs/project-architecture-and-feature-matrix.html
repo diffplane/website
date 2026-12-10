@@ -385,7 +385,31 @@ that enumerate tables, and any backup or retention policy, need to account for t
 </tr>
 <tr>
 <td><s>Audit log is not tamper-evident</s></td>
-<td>Resolved. Keyed hash chain; <code>GET /api/audit-log/verify</code> reports modification, deletion and reordering. Detection, not prevention — pair with <code>REVOKE UPDATE, DELETE</code> for the latter.</td>
+<td>Resolved. Keyed hash chain over the whole log, signed checkpoints exported outside the database, and append-only enforcement: the app's database role cannot update or delete, and a trigger owned by the schema owner refuses it for everyone else. See <a href="tamper-evident-ledger.html">TAMPER_EVIDENT_LEDGER.md</a>.</td>
+</tr>
+<tr>
+<td><s>Approvals and deployments trusted the database</s></td>
+<td>Resolved. Decisions are append-only, signed and bound to a subject hash of what was reviewed; deployment orders are signed and the worker re-checks the approval before running. A row inserted or edited directly does not count and does not run.</td>
+</tr>
+<tr>
+<td><s>Bypass routes</s></td>
+<td>Resolved. Terraform/Pulumi apply and destroy need an approved change, ArgoCD direct sync is off by default, secret rotation is admin-only with generated values, the policy import API is off, and a manual deploy runs only the <code>payload.deploy</code> the approvers saw.</td>
+</tr>
+<tr>
+<td>A database superuser can disable the append-only triggers</td>
+<td>By design of Postgres. What they then change is detected (signatures, exported checkpoints) rather than prevented. Keep superuser credentials away from operators of the app.</td>
+</tr>
+<tr>
+<td>Local signing key sits in the app environment</td>
+<td>With <code>SIGNER_BACKEND=local</code>, whoever holds both the app's environment and the database can forge approvals. Use <code>SIGNER_BACKEND=vault-transit</code> in production.</td>
+</tr>
+<tr>
+<td>Receptor mesh is not secured in the compose demo</td>
+<td>Production setups get mutual TLS, signed work (nodes refuse anything else) and Diffplane-issued node certificates: the Helm chart's <code>receptor.enabled</code> sets it up (<a href="receptor-integration.html#securing-the-mesh">RECEPTOR_INTEGRATION.md</a>). The bundled <code>docker-compose.yml</code> still uses a plain <code>tcp-listener</code> for the demo.</td>
+</tr>
+<tr>
+<td>The Pulumi executor has no shared token</td>
+<td>Unlike the Terraform executor, it is not authenticated; restrict it at the network level.</td>
 </tr>
 <tr>
 <td>Rate limiting is per-instance</td>
@@ -438,7 +462,8 @@ that enumerate tables, and any backup or retention policy, need to account for t
 </table></div>
 <h3 id="not-started">Not started</h3>
 <p>Multi-tenancy · fine-grained/resource-level RBAC · OpenTelemetry tracing · <code>/metrics</code> ·
-scheduled drift detection · signed evidence bundles · policy dry-run against history.</p>
+scheduled drift detection · signed evidence bundles · policy dry-run against history.
+(Change <em>status</em> history is now partly covered: approval decisions are append-only.)</p>
 <hr />
 <h2 id="7-verifying-this-document">7. Verifying this document</h2>
 <p>Every claim above is checkable against a running stack:</p>

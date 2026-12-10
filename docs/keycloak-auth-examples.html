@@ -132,6 +132,15 @@ echo $TOKEN | cut -d'.' -f2 | base64 -d 2&gt;/dev/null | jq .
   }
 }
 </code></pre>
+<h3 id="which-claim-names-the-user">Which claim names the user</h3>
+<p>Diffplane reads the user name from <code>KEYCLOAK_USERNAME_CLAIM</code> (default
+<code>preferred_username</code>) and refuses a token without it. Four-eyes compares these
+names, so they must not be user-editable: either set it to <code>sub</code>, or keep
+<code>preferred_username</code> and make sure the realm has <strong>Edit username</strong> off
+(<code>editUsernameAllowed: false</code>, the Keycloak default). In <code>AUTH_MODE=hybrid</code> a
+Keycloak user whose name matches a local <code>BASIC_AUTH_USERS</code> entry is refused, so one
+person cannot approve under both identities. With <code>AUTH_MODE=keycloak</code> the local
+<code>/login</code> form is disabled (404).</p>
 <h2 id="authorization-testing">Authorization Testing</h2>
 <h3 id="test-viewer-permissions">Test Viewer Permissions</h3>
 <pre><code class="language-bash"># Viewer can read changes ✓

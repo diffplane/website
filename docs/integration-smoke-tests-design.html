@@ -40,7 +40,7 @@
 <ul>
 <li><strong>Problem</strong>: The official ArgoCD server container crashes in standalone mode without access to a live Kubernetes API.</li>
 <li><strong>Solution</strong>: Replaced the ArgoCD image in <code>docker-compose.yml</code> with a lightweight custom Python mock server (<code>examples/argocd/argocd_mock_server.py</code>) that implements ArgoCD's REST API (<code>/healthz</code>, <code>/api/v1/session</code>, and <code>/api/v1/applications</code>). This permits testing the plugin's discovery, listing, and synchronization logic end-to-end.</li>
-<li><strong>Recipe</strong>: Standardized inside <code>docker-compose.yml</code> using <code>image: python:3.11-slim</code>.</li>
+<li><strong>Recipe</strong>: Standardized inside <code>docker-compose.yml</code> using <code>image: python:3.14-slim</code>.</li>
 </ul>
 <h3 id="c-ansible-receptor-plugin-receptor-node">C. Ansible Receptor Plugin (Receptor Node)</h3>
 <ul>

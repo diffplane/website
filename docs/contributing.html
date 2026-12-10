@@ -45,7 +45,7 @@ docker compose up -d --build                                  # full stack
 <p>Python code is baked into the image, so rebuild the <code>app</code> service after changing it.
 <code>web/</code> and <code>policies/</code> are bind-mounted and take effect immediately.</p>
 <h3 id="without-docker">Without Docker</h3>
-<p>You need Python 3.11, 3.12 or 3.13 and a PostgreSQL 14+ database.</p>
+<p>You need Python 3.14 (the version the images ship and CI tests) and a PostgreSQL 14+ database.</p>
 <pre><code class="language-bash">python -m venv .venv &amp;&amp; . .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
 

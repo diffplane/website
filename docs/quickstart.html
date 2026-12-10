@@ -115,14 +115,29 @@ and the controller exits on startup. The plugin talks to the <code>argocd-server
 <td>editor</td>
 </tr>
 <tr>
+<td><code>approver</code></td>
+<td><code>approverpass</code></td>
+<td>editor</td>
+</tr>
+<tr>
 <td><code>viewer</code></td>
 <td><code>viewpass</code></td>
 <td>viewer</td>
 </tr>
 </tbody>
 </table></div>
-<p>These come from <code>BASIC_AUTH_USERS</code>. The default <code>AUTH_MODE</code> is <code>basic</code>, so the app
-serves its own login form — you are <strong>not</strong> redirected to Keycloak.</p>
+<p>These come from <code>BASIC_AUTH_USERS</code> in the compose file; the application itself has
+no built-in users. The default <code>AUTH_MODE</code> is <code>basic</code>, so the app serves its own login
+form — you are <strong>not</strong> redirected to Keycloak.</p>
+<p>The compose files set <code>DIFFPLANE_ENV=DEV</code>. Anything but <code>PROD</code> (or no value at all)
+is development mode, which lets the app start with these passwords and the fixed
+development secrets, and accept unsigned approvals and deployment orders. A
+<strong>DEVELOPMENT MODE!</strong> banner across the UI says so, and links to a page listing what
+is switched off. With <code>DIFFPLANE_ENV=PROD</code> the app refuses to start until each is
+replaced and never accepts anything unsigned.
+They also run the app as an unprivileged database role (<code>diffplane_app</code>) while
+migrations run as the owner, so even locally the audit log and approvals are
+append-only.</p>
 <p>Keycloak runs at <strong><a href="http://localhost:8180">http://localhost:8180</a></strong> (admin <code>admin</code> / <code>admin</code>) but is not wired
 into the login flow by default. To use it, run <code>scripts/setup-keycloak.sh</code> to create
 the realm, client and the <code>alice</code> / <code>bob</code> / <code>charlie</code> test users, then set
@@ -137,9 +152,12 @@ detail panel, which carries <strong>Approve</strong>, <strong>Reject</strong>, <
 deployment has succeeded) <strong>Roll Back</strong>.</li>
 <li><strong>Terraform State</strong> — ingest a state file, compare two states, browse resources.</li>
 <li><strong>Audit Log</strong> — every action, filterable by actor, action and resource.</li>
-<li><strong>Settings &amp; Compliance</strong> — view and import Rego policies, generate SOX/PCI release
-notes.</li>
+<li><strong>Settings &amp; Compliance</strong> — view Rego policies (import is off by default:
+change <code>policies/</code> in git), generate SOX/PCI release notes.</li>
 </ul>
+<p>To deploy a change without a configured repository, declare the run when you create
+it — <code>&quot;payload&quot;: {&quot;deploy&quot;: {&quot;playbook&quot;: &quot;deploy-change.yml&quot;}}</code> — so the approvers
+see exactly what will execute.</p>
 <hr />
 <h2 id="common-failures">Common failures</h2>
 <p><strong><code>SESSION_SECRET is required to sign session cookies</code></strong>

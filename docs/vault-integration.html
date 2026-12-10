@@ -94,6 +94,11 @@ curl -X POST http://localhost:8080/api/plugins/secrets_manager/discover \
   }'
 </code></pre>
 <h3 id="6-rotate-a-secret">6. Rotate a Secret</h3>
+<p>Rotation needs the <strong>admin</strong> role and writes a server-generated value (a supplied
+<code>new_value</code> is refused unless <code>SECRETS_ALLOW_SUPPLIED_VALUES=true</code>). The secret path
+may not start with <code>/</code> or contain <code>..</code>, <code>.</code> or empty segments; such paths are refused
+with <code>400</code> before any request reaches Vault, so a caller cannot address another mount
+or <code>sys/</code> endpoints.</p>
 <pre><code class="language-bash">curl -X POST http://localhost:8080/api/plugins/secrets_manager/rotate \
   -H &quot;Content-Type: application/json&quot; \
   -d '{
@@ -169,6 +174,10 @@ curl -X POST http://localhost:8080/api/plugins/secrets_manager/discover \
 <li>Use the dev root token for authentication</li>
 <li>Access secrets in the <code>secret/</code> mount point</li>
 </ul>
+<p><strong>TLS:</strong> the secrets manager verifies Vault's certificate by default (it used to
+skip verification). For a Vault with a private CA set <code>SECRETS_CA_BUNDLE=/path/to/ca.pem</code>;
+<code>SECRETS_VERIFY_TLS=false</code> turns verification off and should only be used against a
+local dev server. The dev stack above uses plain <code>http://</code>, which is unaffected.</p>
 <h2 id="access-points">Access Points</h2>
 <div class="table-wrap"><table>
 <thead>
