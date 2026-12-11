@@ -252,8 +252,22 @@ class Site:
         description = re.sub(r"\s+", " ", description)[:180]
         return title, description, body
 
-    def page(self, *, title, description, content, source_path, source_url, crumb="", root="../"):
+    def sidebar(self, current) -> str:
+        """The left menu on every docs page, laid out like the web interface's sidebar:
+        a small capitalised heading per section, then its pages."""
+        parts = ['<nav class="doc-sidebar" aria-label="Documentation">',
+                 f'<a class="side-item{" active" if current is None else ""}" href="./">All documentation</a>']
+        for name, entries in self.groups:
+            parts.append(f'<p class="side-section">{html.escape(name)}</p>')
+            for rel, title in entries:
+                active = ' active" aria-current="page' if rel == current else ""
+                parts.append(f'<a class="side-item{active}" href="{self.slugs[rel]}.html">{html.escape(title)}</a>')
+        parts.append("</nav>")
+        return "\n".join(parts)
+
+    def page(self, *, title, description, content, source_path, source_url, crumb="", root="../", current=None):
         values = {
+            "sidebar": self.sidebar(current),
             "title": html.escape(title),
             "description": html.escape(description, quote=True),
             "root": root,
@@ -276,15 +290,25 @@ class Site:
             shutil.rmtree(self.out)
         self.out.mkdir(parents=True)
 
-        titles = {}
+        titles, rendered = {}, {}
         for rel in self.files:
-            title, description, body = self.render(rel)
-            titles[rel] = title
+            rendered[rel] = self.render(rel)
+            titles[rel] = rendered[rel][0]
+        # Pages grouped by SECTIONS, in order: the index lists them, every page's sidebar too.
+        groups = {}
+        for rel in self.files:
+            i, j = self.section_of(rel)
+            groups.setdefault(i, []).append((j, titles[rel].lower(), rel))
+        self.groups = [(SECTIONS[i][0] if i < len(SECTIONS) else FALLBACK_SECTION,
+                        [(rel, titles[rel]) for _, _, rel in sorted(groups[i])]) for i in sorted(groups)]
+
+        for rel in self.files:
+            title, description, body = rendered[rel]
             self.ids[rel] = set(re.findall(r'\bid="([^"]+)"', body))
             crumb = f" / {html.escape(title)}"
             (self.out / f"{self.slugs[rel]}.html").write_text(self.page(
                 title=title, description=description, content=body, crumb=crumb,
-                source_path=rel, source_url=self.github_url(rel)), encoding="utf-8")
+                source_path=rel, source_url=self.github_url(rel), current=rel), encoding="utf-8")
 
         for rel in sorted(self.assets):
             dest = self.out / "assets" / rel
@@ -302,18 +326,13 @@ class Site:
                     self.warnings.append(f"{rel}: no heading for anchor: #{frag}")
 
         # index.html
-        groups = {}
-        for rel in self.files:
-            i, j = self.section_of(rel)
-            groups.setdefault(i, []).append((j, titles[rel].lower(), rel))
         parts = ['<h1>Documentation</h1>',
                  '<p class="lead">Everything in the Diffplane repository\'s documentation, generated from its Markdown. '
                  'New to Diffplane? Start with the <a href="../#quick-start">quick start</a>, the '
                  '<a href="../examples.html">examples</a> and the <a href="../plugins.html">plugin guide</a>.</p>']
-        for i in sorted(groups):
-            name = SECTIONS[i][0] if i < len(SECTIONS) else FALLBACK_SECTION
+        for name, entries in self.groups:
             parts.append(f"<h2>{html.escape(name)}</h2>\n<ul class=\"doc-list\">")
-            for _, _, rel in sorted(groups[i]):
+            for rel, _ in entries:
                 parts.append(f'  <li><a href="{self.slugs[rel]}.html">{html.escape(titles[rel])}</a> '
                              f'<span class="muted">{html.escape(rel)}</span></li>')
             parts.append("</ul>")
