@@ -83,7 +83,6 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
-<a class="side-item" href="quickstart.html">Diffplane Quick Start</a>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -92,30 +91,140 @@
 <p><strong>Modern infrastructure change management platform built with Python/FastAPI</strong></p>
 <p>Diffplane is an open-source control plane for reviewing delivery changes across Git, IaC, and GitOps. Built with Python, FastAPI, and PostgreSQL, it provides a comprehensive platform for infrastructure change governance with policy enforcement, audit logging, and real-time notifications.</p>
 <h2 id="-quick-start">🚀 Quick Start</h2>
+<p>From a clean checkout to a working control plane.</p>
 <h3 id="prerequisites">Prerequisites</h3>
 <ul>
-<li><strong>Docker</strong> and <strong>Docker Compose V2</strong> (<code>docker compose</code>)</li>
-<li><strong>Python 3.14</strong> (for local development; the version the images ship and CI tests)</li>
-<li><strong>PostgreSQL 16+</strong> (managed by Docker Compose)</li>
+<li>Docker Engine 20.10+</li>
+<li>Docker Compose v2 (<code>docker compose</code>, not <code>docker-compose</code>)</li>
+<li>Roughly 4 GB free RAM — the stack is eleven containers</li>
 </ul>
-<h3 id="launch-with-docker-compose">Launch with Docker Compose</h3>
-<pre><code class="language-bash"># Start all services
-docker compose up -d
-
-# Wait for services to be healthy (~30 seconds)
-docker compose ps
-
-# Access the application
-open http://localhost:8080
+<h3 id="step-1--configure">Step 1 — Configure</h3>
+<p><code>SESSION_SECRET</code> is <strong>required</strong>. It signs the session cookie, and the app refuses to
+start without it.</p>
+<pre><code class="language-bash">cp .env.example .env
+python3 -c &quot;import secrets; print('SESSION_SECRET=' + secrets.token_urlsafe(48))&quot; &gt;&gt; .env
 </code></pre>
-<p><strong>Default Login Credentials:</strong></p>
+<p>For a purely local run you can skip this: <code>docker-compose.yml</code> already sets a
+development <code>SESSION_SECRET</code> and <code>COOKIE_SECURE=false</code>, because the stack serves
+plain HTTP on localhost and a <code>Secure</code> cookie would never be sent back. Neither value
+is suitable outside your machine.</p>
+<h3 id="step-2--start">Step 2 — Start</h3>
+<pre><code class="language-bash">docker compose up -d --build
+</code></pre>
+<p>A cold build takes several minutes. On startup the app container:</p>
+<ol>
+<li>runs <code>migrate.py</code>, which brings the schema to the current Alembic revision;</li>
+<li>starts uvicorn, which also starts an embedded deployment worker.</li>
+</ol>
+<p>The database starts empty: no changes and no Receptor nodes. To deploy Ansible through
+the stack's own Receptor node, register it once (as an admin):</p>
+<pre><code class="language-bash">curl -s -c cookies.txt -o /dev/null -d 'username=admin&amp;password=adminpass' localhost:8080/login
+curl -s -b cookies.txt -H 'Content-Type: application/json' \
+  localhost:8080/api/plugins/ansible_receptor/nodes \
+  -d '{&quot;node_id&quot;: &quot;receptor-node-01&quot;, &quot;node_name&quot;: &quot;Local Receptor Node 01&quot;,
+       &quot;datacenter&quot;: &quot;dc1-local&quot;, &quot;address&quot;: &quot;receptor-node-01:8888&quot;,
+       &quot;capabilities&quot;: [&quot;ansible-playbook&quot;, &quot;ansible-runner&quot;]}'
+</code></pre>
+<p>If migrations fail, the container exits rather than serving against a schema it could
+not establish. That is intentional — check the logs.</p>
+<h3 id="step-3--verify">Step 3 — Verify</h3>
+<pre><code class="language-bash">docker compose ps
+</code></pre>
+<p>Eight services report health: <code>app</code>, <code>db</code>, <code>keycloak</code>, <code>opa</code>, <code>vault</code>,
+<code>receptor-node-01</code>, <code>terraform-executor</code>, <code>argocd-server</code>.</p>
+<p>The real <code>argocd-repo-server</code> and <code>argocd-application-controller</code> sit behind the
+<code>argocd-real</code> profile and do not start by default: they were never fully configured
+and the controller exits on startup. The plugin talks to the <code>argocd-server</code> mock.
+<code>redis</code> is present for those components only — Diffplane itself does not connect to it.</p>
+<p>The authoritative check is the readiness endpoint:</p>
+<pre><code class="language-bash">curl -s localhost:8080/api/health/ready | python3 -m json.tool
+</code></pre>
+<pre><code class="language-json">{
+  &quot;status&quot;: &quot;ready&quot;,
+  &quot;checks&quot;: {
+    &quot;database&quot;: { &quot;status&quot;: &quot;ok&quot; },
+    &quot;opa&quot;:      { &quot;status&quot;: &quot;ok&quot; },
+    &quot;plugins&quot;:  { &quot;status&quot;: &quot;ok&quot;, &quot;loaded&quot;: 11, &quot;failed&quot;: [] }
+  }
+}
+</code></pre>
+<p><code>&quot;status&quot;: &quot;not_ready&quot;</code> returns HTTP 503. Only the database is required; OPA reports
+<code>not_configured</code> when <code>OPA_SERVER</code> is unset.</p>
+<h3 id="step-4--sign-in">Step 4 — Sign in</h3>
+<p>Open <strong><a href="http://localhost:8080">http://localhost:8080</a></strong>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Username</th>
+<th>Password</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>admin</code></td>
+<td><code>adminpass</code></td>
+<td>admin</td>
+</tr>
+<tr>
+<td><code>editor</code></td>
+<td><code>editorpass</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>reviewer</code></td>
+<td><code>reviewerpass</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>approver</code></td>
+<td><code>approverpass</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>viewer</code></td>
+<td><code>viewpass</code></td>
+<td>viewer</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every change needs two approvers other than its author, so approving one locally takes two of <code>admin</code>, <code>editor</code>, <code>reviewer</code> and <code>approver</code>. A production change whose commit has no security scan result yet needs a third.</p>
+<p>These come from <code>BASIC_AUTH_USERS</code> in the compose file; the application itself has
+no built-in users. The default <code>AUTH_MODE</code> is <code>basic</code>, so the app serves its own login
+form — you are <strong>not</strong> redirected to Keycloak.</p>
+<p>The compose files set <code>DIFFPLANE_ENV=DEV</code>. Anything but <code>PROD</code> (or no value at all)
+is development mode, which lets the app start with these passwords and the fixed
+development secrets, and accept unsigned approvals and deployment orders. A
+<strong>DEVELOPMENT MODE!</strong> banner across the UI says so, and links to a page listing what
+is switched off. With <code>DIFFPLANE_ENV=PROD</code> the app refuses to start until each is
+replaced and never accepts anything unsigned.
+They also run the app as an unprivileged database role (<code>diffplane_app</code>) while
+migrations run as the owner, so even locally the audit log and approvals are
+append-only.</p>
+<p>Keycloak runs at <strong><a href="http://localhost:8180">http://localhost:8180</a></strong> (admin <code>admin</code> / <code>admin</code>) but is not wired
+into the login flow by default. To use it, run <code>scripts/setup-keycloak.sh</code> to create
+the realm, client and the <code>alice</code> / <code>bob</code> / <code>charlie</code> test users, then set
+<code>AUTH_MODE=keycloak</code> or <code>hybrid</code>. Nothing runs that script automatically. See
+<a href="keycloak-auth-examples.html">keycloak-auth-examples.md</a>.</p>
+<h3 id="step-5--walk-through-the-ui">Step 5 — Walk through the UI</h3>
 <ul>
-<li>Username: <code>admin</code></li>
-<li>Password: <code>adminpass</code></li>
-<li>Role: <code>admin</code> (full access)</li>
+<li><strong>Dashboard / Changes</strong> — changes with risk badges, empty until you submit one
+(UI, <code>POST /api/changes</code>, or a GitLab/GitHub webhook). Click one to open its
+detail panel, which carries <strong>Approve</strong>, <strong>Reject</strong>, <strong>Deploy</strong> and (once a
+deployment has succeeded) <strong>Roll Back</strong>.</li>
+<li><strong>Tofu Plan Ingest</strong> — paste an OpenTofu (or Terraform) or Ansible plan and link it to a
+change; Diffplane scores its risk.</li>
+<li><strong>Tofu State Viz</strong> — ingest a state file, compare two states, browse resources.</li>
+<li><strong>Ansible Facts Viz</strong> — every host's facts before and after each deployment, and what a
+change will alter.</li>
+<li><strong>Audit Log</strong> — every action, filterable by actor, action and resource.</li>
+<li><strong>Settings &amp; Compliance</strong> — view Rego policies (import is off by default:
+change <code>policies/</code> in git), generate SOX/PCI release notes.</li>
 </ul>
-<p>Other accounts: <code>editor:editorpass</code>, <code>reviewer:reviewerpass</code> and <code>approver:approverpass</code> (editor role), <code>viewer:viewpass</code> (viewer role). Every change needs two approvers other than its author, so approving one locally takes two of <code>admin</code>, <code>editor</code>, <code>reviewer</code> and <code>approver</code>. A production change whose commit has no security scan result yet needs a third.</p>
-<h3 id="initialize-vault-with-test-secrets">Initialize Vault with Test Secrets</h3>
+<p>To deploy a change without a configured repository, declare the run when you create
+it — <code>&quot;payload&quot;: {&quot;deploy&quot;: {&quot;playbook&quot;: &quot;deploy-change.yml&quot;}}</code> — so the approvers
+see exactly what will execute.</p>
+<h3 id="optional-vault-test-secrets">Optional: Vault test secrets</h3>
 <pre><code class="language-bash"># Wait for Vault to be ready, then initialize with test secrets
 ./scripts/init-vault.sh
 
@@ -124,6 +233,32 @@ export VAULT_ADDR=http://localhost:8200
 export VAULT_TOKEN=root
 vault kv list secret/
 </code></pre>
+<h3 id="common-failures">Common failures</h3>
+<p><strong><code>SESSION_SECRET is required to sign session cookies</code></strong>
+The app exits at import. Set it in <code>.env</code> or the compose environment. It must be the
+same value across every replica.</p>
+<p><strong><code>CORS_ALLOW_ORIGINS must not contain '*'</code></strong>
+Wildcard origins cannot be combined with cookie authentication. List exact origins,
+or leave it empty for same-origin only.</p>
+<p><strong>Schema questions</strong>
+<code>python migrate.py --status</code> reports what it will do without changing anything. See
+<a href="https://github.com/diffplane/diffplane/blob/main/migrations/legacy/README.md">../migrations/legacy/README.md</a> for the Alembic
+transition and the autogenerate caveat.</p>
+<p><strong>A deployment sits at <code>pending</code></strong>
+Nothing claimed it. Check a worker is running (<code>Deployment worker ... started</code> in the
+logs) and that <code>RUN_EMBEDDED_WORKER</code> is not <code>false</code>. The queue needs Postgres —
+<code>SELECT ... FOR UPDATE SKIP LOCKED</code> is not available on other databases, and the
+worker declines to start with a warning if it sees one.</p>
+<p><strong>Webhook returns 401 <code>signature verification failed</code></strong>
+Expected. Inbound webhooks are verified against a shared secret and a <em>missing</em>
+signature is rejected exactly like a wrong one. Configure the matching
+<code>*_WEBHOOK_SECRET</code>, or set <code>WEBHOOK_REQUIRE_SIGNATURE=false</code> while migrating an
+existing deployment.</p>
+<p><strong>Deployment returns 503 <code>policy could not be evaluated</code></strong>
+OPA is unreachable and policy decisions fail closed. Bring OPA back, or set
+<code>OPA_FAIL_OPEN=true</code> to accept the risk — the bypass is recorded in the audit log.</p>
+<p><strong>Login returns 429</strong>
+<code>/login</code> is rate limited to 10 attempts per minute per IP.</p>
 <h2 id="-whats-included">📦 What's Included</h2>
 <p>Diffplane comes with a complete stack:</p>
 <ul>
