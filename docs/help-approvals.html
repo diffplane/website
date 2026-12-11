@@ -29,7 +29,6 @@
 <nav class="doc-sidebar" aria-label="Documentation">
 <a class="side-item" href="./">All documentation</a>
 <p class="side-section">Getting started</p>
-<a class="side-item" href="quickstart.html">Diffplane Quick Start</a>
 <a class="side-item" href="product-manual-and-dev-guide.html">Diffplane</a>
 <a class="side-item" href="project-architecture-and-feature-matrix.html">Diffplane — Architecture &amp; Feature Matrix</a>
 <a class="side-item" href="helm-chart.html">Diffplane Helm chart</a>
@@ -136,6 +135,41 @@ any other means does not count (in production; see
 Each target is approved separately: choose the target when you decide. PROD can only
 be deployed after the same commit has succeeded on PIT, unless the release says the
 targets are independent. Rejecting PROD rejects the release; PIT stays approved.</p>
+<h2 id="approving-in-gitlab-instead">Approving in GitLab instead</h2>
+<p>Reviewers can approve a release on its <strong>merge request in GitLab</strong>. They don't need
+to open Diffplane. Diffplane reads the approval, records it as that person's decision
+and signs it. From then on it is Diffplane's own record, kept in its database whatever
+later happens to the merge request.</p>
+<p>In the change, such an approval is marked with a link to the merge request:</p>
+<blockquote>
+<p>approved by: ann <strong>via GitLab !42</strong>, bob</p>
+</blockquote>
+<p>It counts when all of these hold:</p>
+<ul>
+<li><strong>An admin turned it on</strong> for the repository and the target: <strong>Repositories &gt;
+Deployment Environments</strong>, tick <strong>GitLab MR approvals count</strong> (for example for PIT
+only, keeping PROD approvals in Diffplane).</li>
+<li><strong>The merge request is the release's own</strong>: from the release branch (for example
+<code>release/v2.4 -&gt; main</code>), at the commit the release is bound to. Approving a feature
+merge request <em>into</em> the release branch approves that feature, not the release.</li>
+<li><strong>It was given after Diffplane saw the commit.</strong> If GitLab kept an approval across
+a push, it was of older code; approve again in GitLab.</li>
+<li><strong>Diffplane knows who you are</strong>, in this order:
+an admin linked your GitLab account under <strong>Settings &amp; Compliance &gt; GitLab Users</strong>;
+or your Keycloak account has your GitLab username in its <strong>GitLab username</strong> field
+(filled in when the account is created); or your GitLab and Diffplane accounts use
+the same work email. A GitLab account with the same <em>name</em> as a Diffplane user is not
+enough: anyone can register a name on <a href="http://GitLab.com">GitLab.com</a>.</li>
+<li><strong>The usual rules</strong>: you are an editor or admin in Diffplane, and not an author of
+the release.</li>
+</ul>
+<p>An approval that doesn't count is listed in the <strong>Audit Log</strong> as a refused
+<code>change.approve</code> with the reason, for example <code>given before Diffplane saw commit 3f9c2a1b8e70; approve again in GitLab</code>.</p>
+<p>Withdrawing an approval in GitLab does not withdraw it in Diffplane. To stop a
+release, <strong>Reject</strong> it in Diffplane. If you reject in Diffplane after approving in
+GitLab, your rejection is the decision that counts.</p>
+<p>Diffplane reads approvals on every release sync: within 30 seconds of approving
+(the watch interval), or at once when GitLab can deliver webhooks.</p>
 <h2 id="changing-your-mind">Changing your mind</h2>
 <p>Approve or reject again. Your newest decision is the one that counts. Earlier
 decisions are never edited or deleted: the full history stays in the change and the
@@ -155,6 +189,10 @@ deleted by an admin.</p>
 <tr>
 <td><code>Approval recorded (2 of 3). 1 more approver(s) required before this change is approved.</code></td>
 <td>Your approval counted; more are needed</td>
+</tr>
+<tr>
+<td><code>GitLab approval not counted: ...</code> (Audit Log)</td>
+<td>An approval on the GitLab merge request did not count; the rest of the message says why (<a href="#approving-in-gitlab-instead">Approving in GitLab instead</a>)</td>
 </tr>
 <tr>
 <td><code>You authored this change and cannot approve it.</code></td>

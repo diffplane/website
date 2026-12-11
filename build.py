@@ -57,7 +57,6 @@ EXCLUDE = [
 # inside a section, files follow the order of the globs, then alphabetically by title.
 SECTIONS = [
     ("Getting started", [
-        "docs/QUICKSTART.md",
         "docs/product_manual_and_dev_guide.md",
         "docs/project_architecture_and_feature_matrix.md",
         "deploy/helm/*/README.md",
@@ -119,7 +118,7 @@ def github_slug(text: str) -> str:
 
 
 def page_slug(rel: str) -> str:
-    """docs/QUICKSTART.md -> quickstart; plugins/fluxcd/README.md -> plugin-fluxcd."""
+    """docs/AUDIT_LOG.md -> audit-log; plugins/fluxcd/README.md -> plugin-fluxcd."""
     parts = rel[:-3].split("/")                      # drop ".md"
     if parts[-1].lower() == "readme" and len(parts) > 1:
         parts = parts[:-1]

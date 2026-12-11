@@ -29,7 +29,6 @@
 <nav class="doc-sidebar" aria-label="Documentation">
 <a class="side-item" href="./">All documentation</a>
 <p class="side-section">Getting started</p>
-<a class="side-item" href="quickstart.html">Diffplane Quick Start</a>
 <a class="side-item" href="product-manual-and-dev-guide.html">Diffplane</a>
 <a class="side-item" href="project-architecture-and-feature-matrix.html">Diffplane — Architecture &amp; Feature Matrix</a>
 <a class="side-item" href="helm-chart.html">Diffplane Helm chart</a>
@@ -219,6 +218,75 @@ squash commit), so release managers who merge are authors too. Without a merge b
 (unrelated histories) the branch's last 100 commits are used. The base is the merge
 base, not the last deployed commit: commits already on the default branch are not
 counted. <code>authors_base</code> in the payload records the base used.</p>
+<h4 id="approving-a-release-in-gitlab">Approving a release in GitLab</h4>
+<p>Reviewers can approve a release on its merge request in GitLab; Diffplane counts the
+approval as theirs (<code>plugins/gitlab_cicd/mr_approvals.py</code>). It is off until an admin
+turns it on per repository and target: <strong>Repositories &gt; Deployment Environments &gt;
+GitLab MR approvals count</strong>, or</p>
+<pre><code class="language-bash">curl -X PUT http://localhost:8080/api/plugins/gitlab_cicd/projects/1/release-settings \
+  -H &quot;Content-Type: application/json&quot; -b admin.cookies \
+  -d '{&quot;release_targets&quot;: [&quot;pit&quot;, &quot;production&quot;], &quot;gitlab_approval_targets&quot;: [&quot;pit&quot;]}'
+</code></pre>
+<p>On every release sync, for each release Change, Diffplane:</p>
+<ol>
+<li>
+<p>reads who approves each open MR <strong>from</strong> the release branch whose head is the
+Change's commit (<code>GET /projects/:id/merge_requests/:iid/approvals</code>), when each
+approved (the API's <code>approved_at</code>, else the user's latest <em>approved this merge
+request</em> note), and then the MR again: if it moved in between, nothing is read
+this round;</p>
+</li>
+<li>
+<p>drops approvals given before it first saw the commit (<code>head_seen_at</code> in the
+payload): GitLab may keep approvals across a push;</p>
+</li>
+<li>
+<p>finds the Diffplane user (<code>services/user_directory.py</code>), first that matches:</p>
+<ul>
+<li>a GitLab account linked under <strong>Settings &amp; Compliance &gt; GitLab Users</strong>;</li>
+<li>the Keycloak user whose <code>gitlab_username</code> attribute is the GitLab username (see
+below). If GitLab shows the account's email, it must be that user's email too:
+GitLab usernames can be renamed and taken over;</li>
+<li>the GitLab user's email (<code>GET /users/:id</code>) looked up in Keycloak: the only user
+with that email, enabled, email verified.</li>
+</ul>
+<p>A same-named account is never enough;</p>
+</li>
+<li>
+<p>reads that user's <strong>current</strong> role (Keycloak's realm and client role mappings, or
+<code>BASIC_AUTH_USERS</code>), and refuses viewers and authors of the release;</p>
+</li>
+<li>
+<p>records an approval for each chosen target, as the user, signed by Diffplane, with
+<code>source</code> <code>gitlab:&lt;project&gt;!&lt;iid&gt;</code> (covered by the signature) and a comment naming
+the GitLab user, the MR and the time; then promotes the Change as an approval
+in Diffplane would.</p>
+</li>
+</ol>
+<p>Each refusal is written to the audit log once, as a denied <code>change.approve</code> with the
+reason. Withdrawing an approval in GitLab does not withdraw it in Diffplane; a later
+rejection in Diffplane does count over it.</p>
+<p>What it needs:</p>
+<ul>
+<li><strong>A Keycloak service account</strong> for the lookups: a confidential client with
+<em>Service accounts roles</em> on, given the <code>realm-management</code> roles <code>view-users</code> and
+<code>view-clients</code>. Set <code>KEYCLOAK_DIRECTORY_CLIENT_ID</code> and
+<code>KEYCLOAK_DIRECTORY_CLIENT_SECRET</code>. Without it, only linked accounts count.</li>
+<li><strong>The GitLab username on each Keycloak account</strong> (the simplest way): declare a
+<code>gitlab_username</code> attribute in the realm's <strong>User profile</strong> that only admins may
+edit (<em>Who can edit: admin</em>), and fill it in when creating the account (or from
+your identity provider's mappers). Diffplane reads the user profile and ignores the
+attribute while users can edit it themselves or it is not declared, since anyone
+could then claim someone else's GitLab account. Keycloak 24+ has the user profile
+built in; on 23, start it with <code>--features=declarative-user-profile</code> and turn on
+<em>User Profile Enabled</em> in the realm settings. Other attribute names:
+<code>KEYCLOAK_GITLAB_USERNAME_ATTRIBUTE</code> (and <code>KEYCLOAK_GITHUB_USERNAME_ATTRIBUTE</code>,
+for GitHub later).</li>
+<li><strong>Or emails visible to the GitLab token</strong>: an admin token sees primary emails;
+otherwise users set a public email.</li>
+<li>With <code>GITLAB_RELEASE_WATCH_SECONDS</code> (default 30) the watch also reads the approvals
+of release MRs, so a new approval is imported within that interval.</li>
+</ul>
 <h3 id="4-approval-gates">4. Approval Gates</h3>
 <p>Control which pipelines require manual approval:</p>
 <pre><code class="language-python"># Configuration
