@@ -1,6 +1,6 @@
 /* Diffplane website. The colours are the web interface's own (diffplane web/styles.css,
    :root and :root[data-theme="dark"]), and so is the theme button: assets/site.js sets
-   data-theme="dark" on <html>, saved per browser, or from the system setting. */
+   data-theme="dark" on <html> when the visitor chooses it (light by default). */
 
 :root {
   color-scheme: light;

@@ -1,7 +1,7 @@
 // Dark/light theme toggle, the same as the Diffplane web interface's header button.
-// The choice is saved per browser ('diffplane-theme', the key the app uses); with no
-// saved choice the page follows the system setting. The <head> sets the theme before
-// the page is drawn, so it does not flash.
+// Light by default, as in the app; dark once chosen, saved per browser
+// ('diffplane-theme', the key the app uses). The <head> sets the theme before the page
+// is drawn, so it does not flash.
 (function () {
   var root = document.documentElement;
   var btn = document.getElementById('theme-toggle');
