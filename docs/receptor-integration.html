@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Receptor Integration Guide: Diffplane docs</title>
-  <meta name="description" content="Diffplane uses Red Hat Receptor for distributed Ansible playbook execution across multiple datacenters and environments. Receptor creates a secure mesh network that allows you to e">
+  <meta name="description" content="Security notes (December 2026).">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -25,6 +27,22 @@
   <p class="crumbs"><a href="../docs/">Docs</a> / Receptor Integration Guide</p>
 <h1 id="receptor-integration-guide">Receptor Integration Guide</h1>
 <h2 id="overview">Overview</h2>
+<blockquote>
+<p><strong>Security notes (December 2026).</strong></p>
+<ul>
+<li>The bundled <code>Dockerfile.receptor</code> no longer grants passwordless <code>sudo</code>. Pass
+<code>--build-arg RECEPTOR_SUDO=true</code> only for a lab image whose playbooks need
+<code>become</code>; the full <code>docker-compose.yml</code> does so for its demo.</li>
+<li>Diffplane submits only work that is part of an approved, signed deployment order;
+the worker re-checks the approval and the order's signature first. That
+guarantee ends at the mesh unless the mesh is secured: see
+<a href="#securing-the-mesh">Securing the mesh</a> -- mutual TLS, execution nodes that run
+only work signed with Diffplane's key, and node certificates Diffplane issues.
+The bundled <code>docker-compose.yml</code> demo does none of this.</li>
+<li>The image is pinned to receptor <code>v1.6.11</code> (it tracked the moving <code>:devel</code> build)
+and runs as the unprivileged <code>receptor</code> user.</li>
+</ul>
+</blockquote>
 <p>Diffplane uses Red Hat Receptor for distributed Ansible playbook execution across multiple datacenters and environments. Receptor creates a secure mesh network that allows you to execute automation tasks on remote nodes without direct network connectivity.</p>
 <h2 id="what-is-receptor">What is Receptor?</h2>
 <p>Receptor is an overlay network system designed to ease the distribution of work across a large mesh of infrastructure. Key features:</p>
@@ -271,7 +289,11 @@ pip install receptor
     address: controller.example.com:8888
     redial: true
 
-# TLS for secure communication (recommended)
+# TLS for secure communication. Required outside a lab: a plain tcp-listener lets
+# anyone who can reach the port submit ansible-playbook work to this node, bypassing
+# Diffplane's approvals entirely. Require client certificates (tls-server with a ca),
+# and consider Receptor work signing (work-signing / work-verification) so a node
+# runs only work signed by the controller.
 - tls-server:
     name: receptor-tls
     cert: /etc/receptor/tls/server.crt
@@ -639,17 +661,103 @@ dc2-staging:
 <li>Fault tolerance</li>
 <li>Parallel execution</li>
 </ul>
-<h2 id="security-considerations">Security Considerations</h2>
-<h3 id="tls-configuration">TLS Configuration</h3>
-<p>Always use TLS in production:</p>
-<pre><code class="language-yaml">- tls-server:
-    name: receptor-tls
-    cert: /etc/receptor/tls/server.crt
-    key: /etc/receptor/tls/server.key
-    ca: /etc/receptor/tls/ca.crt
-    requireclientcert: true
-    clientcas: /etc/receptor/tls/client-ca.crt
+<h2 id="securing-the-mesh">Securing the mesh</h2>
+<p>A Receptor node runs whatever work reaches it. Unsecured, anyone who can reach a
+node's listener -- or the controller's control socket -- can run playbooks with no
+approval at all. In production, secure all three links:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Link</th>
+<th>Protection</th>
+<th>Configured in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Controller &lt;-&gt; execution nodes</td>
+<td>Mutual TLS with the mesh CA (TLS 1.3)</td>
+<td>node: <code>tls-server</code> with <code>requireclientcert</code>; controller: <code>tls-client mesh</code></td>
+</tr>
+<tr>
+<td>What a node runs</td>
+<td>Nodes accept only work signed with Diffplane's work-signing key</td>
+<td>node: <code>work-verification</code> + <code>verifysignature: true</code>; controller: <code>work-signing</code>; app: <code>RECEPTOR_SIGN_WORK=true</code></td>
+</tr>
+<tr>
+<td>App -&gt; controller</td>
+<td>Mutual TLS: receptorctl presents a client certificate from the mesh CA</td>
+<td><code>scripts/receptor_control_tls.py</code> in front of the control socket; app: <code>RECEPTOR_ADDRESS=tls://...</code>, <code>RECEPTORCTL_CONFIG</code>, <code>RECEPTORCTL_TLSCLIENT</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The Helm chart sets all of this up with <code>receptor.enabled=true</code> (see its README): a
+single controller pod that dials <code>receptor.peers</code> (or listens, <code>receptor.listener</code>),
+signs work, and serves the app through the TLS front.</p>
+<p><strong>Why a TLS front and not Receptor's TCP control listener.</strong> Over a non-Unix connection
+Receptor requires every command about signed remote work (<code>work results</code>, <code>release</code>,
+<code>cancel</code>) to carry its own signature, which receptorctl cannot produce: the app could
+submit jobs but never read their output. <code>receptor_control_tls.py</code> terminates mutual
+TLS and forwards to the Unix socket (its docstring has the details, including why not
+socat).</p>
+<h3 id="pki">PKI</h3>
+<p><code>scripts/receptor-pki.sh OUT_DIR --controller-dns &lt;fullname&gt;-receptor</code> creates, with
+receptor's own tooling (run from the image if <code>receptor</code> is not installed):</p>
+<ul>
+<li>the mesh CA (<code>ca.crt</code>, <code>ca.key</code>) and the work-signing key pair;</li>
+<li>the controller's certificate (node ID <code>diffplane-controller</code>, the Service's DNS name)
+and the app's client certificate;</li>
+<li><code>--node FQDN</code> certificates, if you issue node certificates offline;</li>
+<li>the three secrets the chart reads, printed as <code>kubectl create secret</code> commands (or as
+JSON for a secret store).</li>
+</ul>
+<p>Keep <code>ca.key</code> and <code>work-private.pem</code> offline once loaded: they are the keys to every
+node.</p>
+<p><strong>Node certificates from Diffplane (install bundles).</strong> With the CA mounted
+(<code>receptor.secrets.ca</code>, <code>RECEPTOR_CA_DIR</code>), an admin can issue a registered node a new
+key and certificate:</p>
+<pre><code class="language-bash">curl -X POST -b cookies.txt &quot;$DIFFPLANE/api/plugins/ansible_receptor/nodes/exec-01/bundle&quot;
 </code></pre>
+<p>The response is the node's install bundle -- certificate, <strong>private key</strong>, CA
+certificate and work verification key -- returned once, with <code>Cache-Control: no-store</code>. Every call creates a new key. Diffplane records the serial, fingerprint,
+expiry and issuer on the node and in the audit log (<code>node.certificate.issue</code>), never
+the key. <code>GET .../ansible_receptor/pki</code> (viewer) serves only the public half.</p>
+<p>The trade-off: the web pods then hold the CA key, so a compromised web pod could mint
+node certificates. Work signing still stops such a node from receiving or running
+anything Diffplane did not sign, but if you would rather keep the CA out of the
+cluster, leave <code>receptor.secrets.ca</code> empty and issue node certificates offline with
+<code>--node</code>.</p>
+<h3 id="an-execution-node">An execution node</h3>
+<pre><code class="language-yaml">- node:
+    id: exec-01.dc1.example.com          # = the certificate's node ID
+    datadir: /var/lib/receptor
+- tls-server:
+    name: mesh_server
+    cert: /etc/receptor/tls/node.crt
+    key: /etc/receptor/tls/node.key
+    clientcas: /etc/receptor/tls/ca.crt
+    requireclientcert: true
+    mintls13: true
+- tcp-listener:
+    port: 27199
+    tls: mesh_server
+- work-verification:
+    publickey: /etc/receptor/tls/work-public.pem
+- control-service:
+    service: control
+    filename: /var/run/receptor/receptor.sock
+    tls: mesh_server                     # RECEPTOR_WORK_TLS_CLIENT=mesh reaches it
+- work-command:
+    worktype: ansible-runner
+    command: python3
+    params: /app/ansible/ansible_runner_wrapper.py
+    allowruntimeparams: true
+    verifysignature: true                # unsigned work is refused
+</code></pre>
+<p>Verified end to end with the published image: signed work submitted through the TLS
+front runs and its results come back; unsigned work is refused by the node (&quot;could
+not verify signature: signature is empty&quot;); clients without a certificate, or with
+one from another CA, are refused at the handshake.</p>
 <h3 id="access-control">Access Control</h3>
 <p>Limit who can submit work:</p>
 <pre><code class="language-yaml">- control-service:
@@ -685,9 +793,11 @@ dc2-staging:
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Security model, development mode and the production lock: Diffplane</title>
+  <meta name="description" content="How Diffplane is hardened against bypassing approvals or rewriting its records, how to run it in development mode, and why a database that has run in production can never go back.">
+  <meta name="theme-color" content="#0F172A">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site"><div class="inner">
+  <a href="./"><img class="logo-light" src="assets/img/logo.svg" alt="Diffplane"><img class="logo-dark" src="assets/img/logo-dark.svg" alt="Diffplane"></a>
+  <nav>
+    <a href="./">Overview</a>
+    <a href="examples.html">Examples</a>
+    <a href="plugins.html">Plugins</a>
+    <a href="security.html" aria-current="page">Security</a>
+    <a href="docs/">Docs</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+  </nav>
+</div></header>
+
+<main>
+  <span class="eyebrow">Security</span>
+  <h1>Security model, development mode and the production lock</h1>
+  <p class="lead">Diffplane's job is to make sure nothing reaches production without two genuine approvals of exactly
+    what runs, and that the record of it can't be quietly rewritten. This page covers how it's hardened to hold that
+    promise against its own users and anyone holding its database login, how to run a development installation, and why
+    starting one in production is permanent.</p>
+
+  <div class="toc">
+    <strong>On this page</strong>
+    <ol>
+      <li><a href="#hardening">What's hardened</a></li>
+      <li><a href="#environments">Environments: <code>DIFFPLANE_ENV</code></a></li>
+      <li><a href="#development">Running in development mode</a></li>
+      <li><a href="#production-lock">The production lock: why it can't be undone</a></li>
+      <li><a href="#going-to-production">Checklist before going to production</a></li>
+    </ol>
+  </div>
+
+  <h2 id="hardening">What's hardened</h2>
+  <p>Every item below closes a way someone could deploy without real approval, or change history afterwards without it being noticed.</p>
+
+  <h3>Approvals and deployments</h3>
+  <ul>
+    <li><strong>Signed, append-only approvals.</strong> Each decision is signed with Ed25519, using a local key or Vault Transit so the app
+      never holds the key. It's bound to a hash of the subject that was reviewed. A new commit makes earlier approvals stop counting.</li>
+    <li><strong>Four eyes are enforced, not displayed.</strong> A change needs two distinct approvers other than its author (and MR authors of
+      a release). A third is needed when a scan finds a CVE exploited in the wild, or a production commit hasn't been scanned. Self-approval is refused and recorded.</li>
+    <li><strong>Signed deployment orders.</strong> The worker verifies the order's signature and checks the approval again right before it runs.
+      What runs is what was approved.</li>
+    <li><strong>No side doors.</strong> OpenTofu and Pulumi applies need an approved change. A direct ArgoCD sync is off by default
+      (<code>ARGOCD_ALLOW_DIRECT_SYNC</code> is an admin-only break-glass). Secret rotation is admin-only. Manual deployments run only the
+      declared <code>payload.deploy</code>.</li>
+  </ul>
+
+  <h3>Records</h3>
+  <ul>
+    <li><strong>Separate database roles.</strong> Migrations run as the schema owner. The application connects as <code>diffplane_app</code>, which can
+      only <code>SELECT</code> and <code>INSERT</code> on the governance tables: the audit log, approvals, attestations, signed release notes and the
+      environment history.</li>
+    <li><strong>Append-only triggers.</strong> <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> on those tables are refused in the database itself.</li>
+    <li><strong>Hash-chained, checkpointed audit log.</strong> The full chain can be verified at <code>/api/audit-log/verify</code> or independently with
+      <code>scripts/audit_integrity.py</code>. Signed checkpoints are also written outside the database (<code>AUDIT_ANCHOR_FILE</code>; in
+      production use WORM storage). A Postgres superuser who disables the triggers is detected, not prevented. See the
+      <a href="docs/tamper-evident-ledger.html">tamper-evident ledger</a>.</li>
+  </ul>
+
+  <h3>Configuration and runtime</h3>
+  <ul>
+    <li><strong>Refuses to start insecurely.</strong> In production the app and the worker stop if they find a published development secret, a demo
+      password, no <code>LEDGER_HMAC_KEY</code> or no governance signing key.</li>
+    <li><strong>Policy fails closed.</strong> If OPA is unreachable, deployment is refused (<code>OPA_FAIL_OPEN=false</code>). Policy import over the API is off,
+      so policies change only through reviewed commits. OPA and the OpenTofu executor require tokens.</li>
+    <li><strong>Network.</strong> TLS verification is on for integrations, webhooks must be signed (with replay protection), the compose stacks expose
+      infrastructure ports on localhost only, and sudo on Receptor nodes is opt-in.</li>
+    <li><strong>Images.</strong> Rebuilt from fresh bases with security updates applied. pip is removed from runtime images, OpenTofu is pinned and runs
+      unprivileged, Trivy downloads are checksum-verified, and Ansible 15.1 runs on Python 3.14. The app image went from 50 fixable vulnerabilities to 0.</li>
+  </ul>
+
+  <h2 id="environments">Environments: <code>DIFFPLANE_ENV</code></h2>
+  <p><code>DIFFPLANE_ENV</code> says what kind of installation this is: <code>development</code>, <code>test</code>, <code>staging</code> or
+    <code>production</code> (<code>dev</code>, <code>stg</code> and <code>prod</code> also work). <strong>The default is production</strong>, and an unknown
+    value stops the process, so a missing or mistyped setting never switches protection off.</p>
+  <div class="table-wrap"><table>
+    <tr><th></th><th>production</th><th>development / test / staging</th></tr>
+    <tr><td>Unsigned approval decisions</td><td>never count</td><td>count (a decision about a different subject still never does)</td></tr>
+    <tr><td>Unsigned deployment orders</td><td>refused by the worker</td><td>run</td></tr>
+    <tr><td><code>REQUIRE_GOVERNANCE_SIGNATURES</code></td><td>always on; <code>false</code> stops the process</td><td>off by default; <code>true</code> turns it on</td></tr>
+    <tr><td>Published dev secrets, demo passwords, no signing key</td><td>the process stops</td><td>allowed, with warnings in the log</td></tr>
+    <tr><td>UI and API</td><td>&mdash;</td><td>a banner on every page; <code>/api/health</code> reports the environment</td></tr>
+  </table></div>
+  <p>Signing itself is the same everywhere: if a key is configured, everything is signed in every environment. Only the
+    <em>refusal of unsigned records</em> is relaxed outside production. <code>DIFFPLANE_ENV</code> replaces
+    <code>DIFFPLANE_ALLOW_INSECURE_DEV_DEFAULTS</code>; if the old variable is set at all, the app refuses to start and points to the new one.</p>
+
+  <h2 id="development">Running in development mode</h2>
+  <p>Both compose files set <code>DIFFPLANE_ENV=development</code>, so the quick start just works:</p>
+<pre><code>docker compose -f docker-compose.minimal.yml up -d --build   # app, Postgres, OPA
+# or
+docker compose up -d --build                                  # full stack</code></pre>
+  <p>You'll see an orange banner across the UI, <em>"DEVELOPMENT installation, not production: unsigned approvals and deployments are accepted
+    here"</em>, and the log warns about each insecure default it accepted:</p>
+<pre><code>$ curl -s localhost:8080/api/health
+{"status":"ok","environment":"development"}</code></pre>
+  <p>Development mode exists so tests and fixtures can write approvals and deployment orders straight into the database, and so the stack
+    starts with the fixed secrets and demo users in the compose files. Those values are public: they're in the repository.</p>
+  <ul>
+    <li><strong>Exercise the real signature checks locally:</strong> set <code>REQUIRE_GOVERNANCE_SIGNATURES=true</code>.</li>
+    <li><strong>Helm:</strong> set <code>config.DIFFPLANE_ENV</code> (default <code>production</code>). The chart refuses to render an unknown value, the old
+      variable, or <code>REQUIRE_GOVERNANCE_SIGNATURES: "false"</code> in production. <code>helm install</code> prints a warning when the installation isn't production.</li>
+    <li><strong>Start over:</strong> <code>docker compose down -v</code> deletes the volumes, and with them the database and its environment history.</li>
+  </ul>
+  <p class="warn"><strong>Never point a development installation at production data.</strong> It accepts unsigned approvals and deployment orders by design.
+    If the database has ever run as production, Diffplane refuses to start anyway (see below).</p>
+
+  <h2 id="production-lock">The production lock: why it can't be undone</h2>
+  <p>Every start of the web app and of the standalone worker records its environment in the <code>installation_environments</code> table and,
+    when it changes, writes a <code>system.environment</code> record to the audit log. <strong>Once a database has run as production, Diffplane refuses
+    to start against it with any other value</strong>:</p>
+<pre><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=development.
+Development features (unsigned approvals and deployments, published secrets) are never
+enabled on production data.</code></pre>
+
+  <h3>Why it's built this way</h3>
+  <p>Without the lock, an attack would be cheap: restart production as <code>development</code> for a minute, queue an unsigned deployment,
+    and switch back. Every approval and signature check would be intact before and after, and the deployment would still have run. The lock
+    makes "production" a property of the data, not of a variable someone can flip.</p>
+
+  <h3>Why you can't switch it off</h3>
+  <ul>
+    <li><code>installation_environments</code> is append-only, like the audit log. The application role may only insert into it, and triggers refuse
+      <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code>. There's no setting, flag or API that removes the "production" entry.</li>
+    <li>A database superuser could drop the triggers and delete the row. That's tampering with a governance table, and it's the same
+      act the hash chain, the <code>system.environment</code> audit records and the externally stored signed checkpoints exist to expose.</li>
+    <li>Concurrent starts (several replicas plus a worker) are serialised with an advisory lock, so a racing process can't slip through either.</li>
+  </ul>
+
+  <h3>The only way back: start from an empty database</h3>
+  <p>To run in development, test or staging mode again, you need a database that has never run as production. For a database that has,
+    that means <strong>deleting everything</strong>:</p>
+  <ul>
+    <li>the audit log and its chain,</li>
+    <li>every approval, rejection and signed attestation,</li>
+    <li>every change, plan, scan result and deployment record, and</li>
+    <li>signed release notes and the environment history.</li>
+  </ul>
+  <p>For a compliance installation that's the evidence you are required to keep. If you really do mean to do it, export the audit log and keep the
+    external checkpoints first, then drop the database (or <code>docker compose down -v</code>) and start fresh.</p>
+
+  <div class="note"><strong>One-way by design.</strong>
+    <ul style="margin:.4em 0 0">
+      <li><strong>Development &rarr; production is allowed.</strong> Promote a staging database by restarting it as production. Its unsigned records then stop counting
+        and stop running, so in-flight changes need re-approval.</li>
+      <li><strong>Production &rarr; anything else is refused</strong>, including a <em>restored copy</em> of a production backup. The history travels with the data. To
+        rehearse with production data, run the copy as production, with real secrets.</li>
+      <li>Use a <strong>separate database per environment</strong>. Don't "try something quickly" with <code>DIFFPLANE_ENV=development</code> against the production database.
+        It won't start, and the attempt is visible in the logs.</li>
+    </ul>
+  </div>
+
+  <h2 id="going-to-production">Checklist before going to production</h2>
+  <ol>
+    <li>Leave <code>DIFFPLANE_ENV</code> unset or set it to <code>production</code>. Remove <code>DIFFPLANE_ALLOW_INSECURE_DEV_DEFAULTS</code> and <code>REQUIRE_GOVERNANCE_SIGNATURES=false</code>.</li>
+    <li>Generate real secrets: <code>SESSION_SECRET</code>, <code>LEDGER_HMAC_KEY</code>, <code>ENCRYPTION_KEY</code>, a governance signing key
+      (<code>scripts/generate_signing_key.py</code>, or <code>SIGNER_BACKEND=vault-transit</code>) and the webhook secrets.</li>
+    <li>Replace the demo users. Set your own <code>BASIC_AUTH_USERS</code> (hash passwords with <code>scripts/hash_password.py</code>) or use Keycloak/OIDC.</li>
+    <li>Give the app the unprivileged <code>diffplane_app</code> role, and keep the owner role for migrations only.</li>
+    <li>Point <code>AUDIT_ANCHOR_FILE</code> at storage the database administrators can't rewrite (a WORM bucket or a separate host).</li>
+    <li>Use a database that has never held test data you care about. From the first production start, the lock above applies.</li>
+  </ol>
+  <p>Further reading: <a href="docs/tamper-evident-ledger.html">Tamper-evident ledger</a> &middot;
+    <a href="docs/audit-log.html">Audit log</a> &middot; <a href="docs/security-scan.html">Security scan</a> &middot;
+    <a href="docs/helm-chart.html">Helm chart</a> &middot; <a href="docs/security.html">Reporting a vulnerability</a>.</p>
+</main>
+
+<footer class="site"><div class="inner">
+  <img class="logo-light" src="assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="docs/">Docs</a> &middot; <a href="security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
+</div></footer>
+</body>
+</html>

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OPA Policy Engine Integration: Diffplane docs</title>
   <meta name="description" content="This guide shows how to integrate Open Policy Agent (OPA) with Diffplane for policy-based change governance.">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -35,36 +37,37 @@
 </ul>
 <h2 id="quick-start">Quick Start</h2>
 <h3 id="1-start-opa-server">1. Start OPA Server</h3>
-<pre><code class="language-bash">docker run -d --name opa \
-  -p 8181:8181 \
-  openpolicyagent/opa:latest \
-  run --server --addr :8181
+<p>OPA's REST API has no authentication by default: anyone who can reach it can
+replace the policies (<code>PUT /v1/policies</code>) or their data (<code>PUT /v1/data</code>), and so
+decide who may deploy. Always run it with token authentication and the bundled
+authorization policy (<code>policies/system/authz.rego</code>), which admits only callers
+presenting <code>OPA_TOKEN</code> (the health endpoint stays open):</p>
+<pre><code class="language-bash">export OPA_TOKEN=$(python3 -c &quot;import secrets; print(secrets.token_urlsafe(32))&quot;)
+docker run -d --name opa \
+  -p 127.0.0.1:8181:8181 \
+  -e OPA_TOKEN \
+  -v &quot;$PWD/policies:/policies:ro&quot; \
+  openpolicyagent/opa:0.68.0 \
+  run --server --addr :8181 \
+      --authentication=token --authorization=basic \
+      --watch /policies
 </code></pre>
 <h3 id="2-load-policies">2. Load Policies</h3>
-<pre><code class="language-bash"># Load change approval policy
-curl -X PUT http://localhost:8181/v1/policies/change_approval \
-  --data-binary @policies/change_approval.rego
-
-# Load risk assessment policy
-curl -X PUT http://localhost:8181/v1/policies/risk_assessment \
-  --data-binary @policies/risk_assessment.rego
-
-# Load deployment window policy
-curl -X PUT http://localhost:8181/v1/policies/deployment_window.rego \
-  --data-binary @policies/deployment_window.rego
+<p>Policies are loaded from the read-only <code>/policies</code> mount; change them through a
+reviewed commit. (Diffplane's own import API is off by default -- see
+<a href="compliance-and-policies.html">COMPLIANCE_AND_POLICIES.md</a>.) To inspect what is loaded:</p>
+<pre><code class="language-bash">curl -s -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/policies | python3 -m json.tool
 </code></pre>
 <h3 id="3-load-policy-data">3. Load Policy Data</h3>
-<pre><code class="language-bash"># Production approvers list
-curl -X PUT http://localhost:8181/v1/data/approvers/production \
-  -d '[&quot;alice@example.com&quot;, &quot;bob@example.com&quot;]'
-
-# Freeze periods
-curl -X PUT http://localhost:8181/v1/data/freeze_periods \
+<p>Data changes policy outcomes just as much as Rego does, so treat it the same way:
+keep it in version control (a <code>data.json</code> under <code>/policies</code>) rather than pushing it
+ad hoc. For a local experiment:</p>
+<pre><code class="language-bash">curl -X PUT -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/freeze_periods \
   -d '[&quot;2026-12-24&quot;, &quot;2026-12-25&quot;, &quot;2026-12-31&quot;, &quot;2027-01-01&quot;]'
 </code></pre>
 <h3 id="4-configure-diffplane">4. Configure Diffplane</h3>
 <pre><code class="language-bash">export OPA_SERVER=http://localhost:8181
-export OPA_ENABLED=true
+export OPA_TOKEN=...   # the same value OPA was started with
 </code></pre>
 <h2 id="policy-examples">Policy Examples</h2>
 <h3 id="change-approval-policy">Change Approval Policy</h3>
@@ -78,7 +81,7 @@ export OPA_ENABLED=true
 </ul>
 <p><strong>Test the policy:</strong></p>
 <pre><code class="language-bash"># Check if change requires approval
-curl -X POST http://localhost:8181/v1/data/diffplane/approval/requires_approval \
+curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/diffplane/approval/requires_approval \
   -d '{
     &quot;input&quot;: {
       &quot;change&quot;: {
@@ -97,7 +100,7 @@ curl -X POST http://localhost:8181/v1/data/diffplane/approval/requires_approval 
 # Result: { &quot;result&quot;: true }
 </code></pre>
 <p><strong>Check if approver is authorized:</strong></p>
-<pre><code class="language-bash">curl -X POST http://localhost:8181/v1/data/diffplane/approval/allow \
+<pre><code class="language-bash">curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/diffplane/approval/allow \
   -d '{
     &quot;input&quot;: {
       &quot;change&quot;: {
@@ -132,7 +135,7 @@ curl -X POST http://localhost:8181/v1/data/diffplane/approval/requires_approval 
 <li>Critical: score ≥ 90</li>
 </ul>
 <p><strong>Test risk assessment:</strong></p>
-<pre><code class="language-bash">curl -X POST http://localhost:8181/v1/data/diffplane/risk \
+<pre><code class="language-bash">curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/diffplane/risk \
   -d '{
     &quot;input&quot;: {
       &quot;change&quot;: {
@@ -179,7 +182,7 @@ curl -X POST http://localhost:8181/v1/data/diffplane/approval/requires_approval 
 </ul>
 <p><strong>Test deployment window:</strong></p>
 <pre><code class="language-bash"># Check if deployment is allowed now
-curl -X POST http://localhost:8181/v1/data/diffplane/deployment_window/allow \
+curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/diffplane/deployment_window/allow \
   -d '{
     &quot;input&quot;: {
       &quot;deployment&quot;: {
@@ -332,14 +335,17 @@ test_production_requires_approval {
 <h3 id="docker-compose">Docker Compose</h3>
 <pre><code class="language-yaml">services:
   opa:
-    image: openpolicyagent/opa:latest
-    command: run --server --addr :8181
-    ports:
-      - &quot;8181:8181&quot;
+    image: openpolicyagent/opa:0.68.0
+    command: [&quot;run&quot;, &quot;--server&quot;, &quot;--addr=0.0.0.0:8181&quot;,
+              &quot;--authentication=token&quot;, &quot;--authorization=basic&quot;,
+              &quot;--watch&quot;, &quot;/policies&quot;]
+    environment:
+      OPA_TOKEN: ${OPA_TOKEN}          # same value in the app's environment
+    # No published port: only the app talks to OPA.
     volumes:
-      - ./policies:/policies
+      - ./policies:/policies:ro
     healthcheck:
-      test: [&quot;CMD&quot;, &quot;curl&quot;, &quot;-f&quot;, &quot;http://localhost:8181/health&quot;]
+      test: [&quot;CMD&quot;, &quot;wget&quot;, &quot;-qO-&quot;, &quot;http://127.0.0.1:8181/health&quot;]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -355,21 +361,30 @@ spec:
     spec:
       containers:
       - name: opa
-        image: openpolicyagent/opa:latest
+        image: openpolicyagent/opa:0.68.0
         args:
           - &quot;run&quot;
           - &quot;--server&quot;
           - &quot;--addr=:8181&quot;
+          - &quot;--authentication=token&quot;
+          - &quot;--authorization=basic&quot;
+          - &quot;/policies&quot;
+        env:
+        - name: OPA_TOKEN
+          valueFrom: { secretKeyRef: { name: opa-token, key: OPA_TOKEN } }
         ports:
         - containerPort: 8181
         volumeMounts:
         - name: policies
           mountPath: /policies
+          readOnly: true
       volumes:
       - name: policies
         configMap:
-          name: opa-policies
+          name: opa-policies      # built from policies/ by your pipeline, reviewed in git
 </code></pre>
+<p>Restrict who can reach port 8181 with a NetworkPolicy as well; the token is the
+second line of defence, not the only one.</p>
 <h2 id="benefits">Benefits</h2>
 <ul>
 <li><strong>Auditable</strong>: All policy decisions are logged</li>
@@ -391,9 +406,11 @@ spec:
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

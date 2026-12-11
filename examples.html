@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Examples: Diffplane</title>
   <meta name="description" content="How to use Diffplane: submit a change, attach a plan, approve, deploy, read the audit log, write a policy and connect CI.">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -14,9 +15,10 @@
   <nav>
     <a href="./">Overview</a>
     <a href="examples.html" aria-current="page">Examples</a>
-    <a href="plugins.html">Writing plugins</a>
+    <a href="plugins.html">Plugins</a>
+    <a href="security.html">Security</a>
     <a href="docs/">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -31,7 +33,7 @@
     <ol>
       <li><a href="#auth">Sign in from the command line</a></li>
       <li><a href="#change">Submit a change</a></li>
-      <li><a href="#plan">Attach a Terraform plan</a></li>
+      <li><a href="#plan">Attach an OpenTofu plan</a></li>
       <li><a href="#approve">Approve with four eyes</a></li>
       <li><a href="#deploy">Deploy and roll back</a></li>
       <li><a href="#audit">Read and verify the audit log</a></li>
@@ -69,19 +71,26 @@ curl -s -b admin.cookies http://localhost:8080/api/changes/CHG-1001/risk</code><
   <p>Risk is scored 0–100: <em>low</em> under 30, <em>medium</em> under 60, <em>high</em> under 90, then <em>critical</em>.
     Production, destroyed or replaced resources and detected drift all raise the score.</p>
 
-  <h2 id="plan">3. Attach a Terraform plan</h2>
+  <h2 id="plan">3. Attach an OpenTofu plan</h2>
   <p>Reviewers approve what will actually happen, so attach the plan output to the change from your pipeline:</p>
-<pre><code>terraform plan -out=tf.plan
-terraform show -no-color tf.plan &gt; plan.txt
+<pre><code>tofu plan -out=tf.plan
+tofu show -no-color tf.plan &gt; plan.txt
 
 jq -n --rawfile out plan.txt '{
   change_id: "CHG-1001",
-  plan_type: "terraform",
+  plan_type: "opentofu",
   plan_output: $out,
   resources_added: 0, resources_changed: 1, resources_destroyed: 0
 }' | curl -s -b editor.cookies -H 'Content-Type: application/json' \
        http://localhost:8080/api/plans -d @-</code></pre>
   <p><code>plan_type</code> can also be <code>ansible</code> (for check-mode output) or <code>pulumi</code>.</p>
+
+  <figure>
+    <video autoplay muted loop playsinline preload="metadata" poster="assets/media/plan.jpg" aria-label="The same in the UI: a plan attached to a change in Tofu Plan Ingest, and the risk breakdown it produces.">
+      <source src="assets/media/plan.webm" type="video/webm"><source src="assets/media/plan.mp4" type="video/mp4">
+    </video>
+    <figcaption>The same in the UI: a plan attached to a change in Tofu Plan Ingest, and the risk breakdown it produces. <a href="assets/media/plan.gif">GIF</a></figcaption>
+  </figure>
 
   <h2 id="approve">4. Approve with four eyes</h2>
   <p>A change becomes <code>approved</code> only when enough <em>distinct</em> people approve it, and the author can't be one of them.
@@ -95,6 +104,13 @@ curl -s -b admin.cookies http://localhost:8080/api/changes/CHG-1001/approvals</c
     For changes bound to a commit, send <code>{"commit_sha": "&lt;sha&gt;"}</code> as the body. An approval counts only for the commit the reviewer saw.</p>
   <p>To reject a change:</p>
 <pre><code>curl -s -b reviewer.cookies -X POST http://localhost:8080/api/changes/CHG-1001/reject</code></pre>
+
+  <figure>
+    <video autoplay muted loop playsinline preload="metadata" poster="assets/media/approval.jpg" aria-label="In the UI: CHG-1042 is at 1 of 2. A second person approves it, and the audit log records the approval and the author's refused attempt.">
+      <source src="assets/media/approval.webm" type="video/webm"><source src="assets/media/approval.mp4" type="video/mp4">
+    </video>
+    <figcaption>In the UI: CHG-1042 is at 1 of 2. A second person approves it, and the audit log records the approval and the author's refused attempt. <a href="assets/media/approval.gif">GIF</a></figcaption>
+  </figure>
 
   <h2 id="deploy">5. Deploy and roll back</h2>
   <p>Deployment is refused unless the change is approved and policy allows it now. For example, production deploys are limited to weekday business hours outside freeze periods.</p>
@@ -153,6 +169,13 @@ allow {
   <p>Test policies with OPA before you ship them. The repository includes test files such as <code>policies/change_approval_test.rego</code>:</p>
 <pre><code>opa test policies/ -v</code></pre>
 
+  <figure>
+    <video autoplay muted loop playsinline preload="metadata" poster="assets/media/policy.jpg" aria-label="Policies in Settings &amp; Compliance: each Rego file is drawn as a graph next to its source.">
+      <source src="assets/media/policy.webm" type="video/webm"><source src="assets/media/policy.mp4" type="video/mp4">
+    </video>
+    <figcaption>Policies in Settings &amp; Compliance: each Rego file is drawn as a graph next to its source. <a href="assets/media/policy.gif">GIF</a></figcaption>
+  </figure>
+
   <h2 id="ci">8. Gate a GitLab or GitHub pipeline</h2>
   <p>The CI plugins turn pipelines and merge/pull requests into changes and report the gate result back, so a pipeline waits until the change is approved.</p>
   <h3>GitLab</h3>
@@ -203,9 +226,11 @@ npx @openapitools/openapi-generator-cli generate -i gitlab_cicd.json -g python -
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="docs/">Docs</a> &middot; <a href="security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

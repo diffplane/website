@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Example Terraform Configuration: Diffplane docs</title>
-  <meta name="description" content="This directory contains example Terraform configurations for testing the Terraform Executor plugin.">
+  <title>Example OpenTofu Configuration: Diffplane docs</title>
+  <meta name="description" content="This directory contains example OpenTofu configurations for testing the OpenTofu Executor plugin.">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,31 +16,76 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
 <main class="doc">
-  <p class="crumbs"><a href="../docs/">Docs</a> / Example Terraform Configuration</p>
-<h1 id="example-terraform-configuration">Example Terraform Configuration</h1>
-<p>This directory contains example Terraform configurations for testing the Terraform Executor plugin.</p>
+  <p class="crumbs"><a href="../docs/">Docs</a> / Example OpenTofu Configuration</p>
+<h1 id="example-opentofu-configuration">Example OpenTofu Configuration</h1>
+<p>This directory contains example OpenTofu configurations for testing the OpenTofu Executor plugin.</p>
 <h2 id="contents">Contents</h2>
 <ul>
 <li><code>main.tf</code> - Simple example configuration</li>
 <li><code>variables.tf</code> - Variable definitions</li>
 </ul>
 <h2 id="usage">Usage</h2>
-<p>The terraform executor will mount this directory and execute terraform commands within it.</p>
+<p>The OpenTofu executor will mount this directory and execute OpenTofu commands within it.</p>
+<h2 id="executor-authentication">Executor authentication</h2>
+<p><code>terraform_server.py</code> runs <code>tofu apply</code>/<code>destroy</code> for whoever calls it, so it
+requires a shared bearer token:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Where</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EXECUTOR_TOKEN</code></td>
+<td>executor</td>
+<td>Shared secret. Every request except <code>GET /healthz</code> must send <code>Authorization: Bearer &lt;token&gt;</code> (compared in constant time); others get <code>401</code></td>
+</tr>
+<tr>
+<td><code>EXECUTOR_ALLOW_UNAUTHENTICATED</code></td>
+<td>executor</td>
+<td>Default <code>false</code>. Without <code>EXECUTOR_TOKEN</code> the server refuses to start unless this is <code>true</code> (local experiments only)</td>
+</tr>
+<tr>
+<td><code>TERRAFORM_EXECUTOR_TOKEN</code></td>
+<td>Diffplane app</td>
+<td>The same token; the <code>terraform_executor</code> plugin sends it on every call</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>GET /healthz</code> stays unauthenticated so container health checks work; it reports only
+status and executor ID.</p>
+<p>Generate a token with e.g. <code>python3 -c 'import secrets; print(secrets.token_urlsafe(32))'</code>.</p>
+<h2 id="approval-gate">Approval gate</h2>
+<p>Through the <code>terraform_executor</code> plugin (<code>POST /api/plugins/terraform_executor/execute</code>),
+read-only commands (<code>plan</code>, <code>validate</code>, <code>show</code>, <code>output</code>) need the editor role. Any
+other command (<code>apply</code>, <code>destroy</code>, <code>import</code>, ...) needs <code>change_id</code> of a change that
+is approved for the targeted environment (<code>environment</code>, default the change's own),
+must pass the OPA deployment window (fail-closed: an unreachable OPA or a decision
+without <code>allow: true</code> refuses it), and is audited whether allowed or refused, with
+<code>triggered_by</code> recorded. The call goes to the registered executor's <code>address</code>.
+Variable values are sent to the executor but not stored or returned; executions show
+only <code>variable_names</code>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/examples/terraform/README.md">examples/terraform/README.md</a></p>
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

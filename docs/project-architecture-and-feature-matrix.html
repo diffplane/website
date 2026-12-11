@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diffplane — Architecture &amp; Feature Matrix: Diffplane docs</title>
   <meta name="description" content="Reflects the code as it stands. Where something is partially implemented or absent, it says so; this document is meant to be trustworthy about gaps rather than aspirational.">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -183,12 +185,12 @@ python -c &quot;import sys, services.deployment; print('main' in sys.modules)&qu
 <td>integration</td>
 </tr>
 <tr>
-<td>Terraform plan/apply</td>
+<td>OpenTofu plan/apply</td>
 <td><code>plugins/terraform_executor/</code></td>
 <td>integration</td>
 </tr>
 <tr>
-<td>Terraform state diffing</td>
+<td>OpenTofu state diffing</td>
 <td><code>plugins/tfstate_parser/</code></td>
 <td>integration</td>
 </tr>
@@ -385,7 +387,31 @@ that enumerate tables, and any backup or retention policy, need to account for t
 </tr>
 <tr>
 <td><s>Audit log is not tamper-evident</s></td>
-<td>Resolved. Keyed hash chain; <code>GET /api/audit-log/verify</code> reports modification, deletion and reordering. Detection, not prevention — pair with <code>REVOKE UPDATE, DELETE</code> for the latter.</td>
+<td>Resolved. Keyed hash chain over the whole log, signed checkpoints exported outside the database, and append-only enforcement: the app's database role cannot update or delete, and a trigger owned by the schema owner refuses it for everyone else. See <a href="tamper-evident-ledger.html">TAMPER_EVIDENT_LEDGER.md</a>.</td>
+</tr>
+<tr>
+<td><s>Approvals and deployments trusted the database</s></td>
+<td>Resolved. Decisions are append-only, signed and bound to a subject hash of what was reviewed; deployment orders are signed and the worker re-checks the approval before running. A row inserted or edited directly does not count and does not run.</td>
+</tr>
+<tr>
+<td><s>Bypass routes</s></td>
+<td>Resolved. OpenTofu/Pulumi apply and destroy need an approved change, ArgoCD direct sync is off by default, secret rotation is admin-only with generated values, the policy import API is off, and a manual deploy runs only the <code>payload.deploy</code> the approvers saw.</td>
+</tr>
+<tr>
+<td>A database superuser can disable the append-only triggers</td>
+<td>By design of Postgres. What they then change is detected (signatures, exported checkpoints) rather than prevented. Keep superuser credentials away from operators of the app.</td>
+</tr>
+<tr>
+<td>Local signing key sits in the app environment</td>
+<td>With <code>SIGNER_BACKEND=local</code>, whoever holds both the app's environment and the database can forge approvals. Use <code>SIGNER_BACKEND=vault-transit</code> in production.</td>
+</tr>
+<tr>
+<td>Receptor mesh is not secured in the compose demo</td>
+<td>Production setups get mutual TLS, signed work (nodes refuse anything else) and Diffplane-issued node certificates: the Helm chart's <code>receptor.enabled</code> sets it up (<a href="receptor-integration.html#securing-the-mesh">RECEPTOR_INTEGRATION.md</a>). The bundled <code>docker-compose.yml</code> still uses a plain <code>tcp-listener</code> for the demo.</td>
+</tr>
+<tr>
+<td>The Pulumi executor has no shared token</td>
+<td>Unlike the OpenTofu executor, it is not authenticated; restrict it at the network level.</td>
 </tr>
 <tr>
 <td>Rate limiting is per-instance</td>
@@ -438,7 +464,8 @@ that enumerate tables, and any backup or retention policy, need to account for t
 </table></div>
 <h3 id="not-started">Not started</h3>
 <p>Multi-tenancy · fine-grained/resource-level RBAC · OpenTelemetry tracing · <code>/metrics</code> ·
-scheduled drift detection · signed evidence bundles · policy dry-run against history.</p>
+scheduled drift detection · signed evidence bundles · policy dry-run against history.
+(Change <em>status</em> history is now partly covered: approval decisions are append-only.)</p>
 <hr />
 <h2 id="7-verifying-this-document">7. Verifying this document</h2>
 <p>Every claim above is checkable against a running stack:</p>
@@ -462,9 +489,11 @@ grep -rn &quot;from main import&quot; plugins/*/plugin.py
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

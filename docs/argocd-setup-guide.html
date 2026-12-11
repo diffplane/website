@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ArgoCD Integration Setup Guide: Diffplane docs</title>
   <meta name="description" content="Diffplane integrates with ArgoCD to provide GitOps-based deployment capabilities alongside Ansible/Receptor for infrastructure automation.">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -91,7 +93,8 @@ kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/st
     ARGOCD_SERVER: https://argocd.yourcompany.com
     ARGOCD_ADMIN_PASSWORD: your-secure-password
     ARGOCD_USERNAME: admin
-    ARGOCD_INSECURE: &quot;false&quot;
+    # TLS is verified by default; for a private CA:
+    # ARGOCD_CA_BUNDLE: /etc/ssl/certs/argocd-ca.pem
 </code></pre>
 </li>
 <li>
@@ -169,6 +172,53 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 │  Hosts  │
 └─────────┘
 </code></pre>
+<h2 id="configuration">Configuration</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ARGOCD_SERVER</code></td>
+<td><code>http://argocd-server:8080</code></td>
+<td>Server URL. A bare <code>host:port</code> is treated as <code>https://</code>; write <code>http://</code> explicitly for a plain-HTTP server</td>
+</tr>
+<tr>
+<td><code>ARGOCD_ADMIN_PASSWORD</code></td>
+<td><em>(none)</em></td>
+<td>Required. There is no built-in default any more (it used to fall back to <code>admin123</code>); without it the plugin reports <code>unconfigured</code> and its routes answer <code>503</code></td>
+</tr>
+<tr>
+<td><code>ARGOCD_USERNAME</code></td>
+<td><code>admin</code></td>
+<td>Account used to log in</td>
+</tr>
+<tr>
+<td><code>ARGOCD_VERIFY_TLS</code></td>
+<td><code>true</code></td>
+<td>Verify the server's TLS certificate. Verification used to be off by default</td>
+</tr>
+<tr>
+<td><code>ARGOCD_INSECURE</code></td>
+<td><code>false</code></td>
+<td>Deprecated inverse alias of <code>ARGOCD_VERIFY_TLS</code> (<code>true</code> disables verification); <code>ARGOCD_VERIFY_TLS</code> wins when both are set</td>
+</tr>
+<tr>
+<td><code>ARGOCD_CA_BUNDLE</code></td>
+<td>unset</td>
+<td>CA file to verify the server's certificate against</td>
+</tr>
+<tr>
+<td><code>ARGOCD_ALLOW_DIRECT_SYNC</code></td>
+<td><code>false</code></td>
+<td>Break-glass: let <strong>admins</strong> run a real sync through the plugin API (audited)</td>
+</tr>
+</tbody>
+</table></div>
 <h2 id="api-endpoints">API Endpoints</h2>
 <div class="table-wrap"><table>
 <thead>
@@ -207,7 +257,7 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <tr>
 <td><code>/api/plugins/argocd/applications/{name}/sync</code></td>
 <td>POST</td>
-<td>Trigger sync</td>
+<td>Dry-run sync (<code>dry_run=true</code>); real syncs are refused, see below</td>
 <td>editor</td>
 </tr>
 <tr>
@@ -236,6 +286,16 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 </tr>
 </tbody>
 </table></div>
+<h3 id="syncs-go-through-the-change-flow">Syncs go through the change flow</h3>
+<p>A real (non-dry-run) sync deploys, so it must go through an approved change:
+<code>POST /api/changes/{id}/deploy</code> with a repository whose deploy executor is <code>argocd</code>.
+<code>POST /api/plugins/argocd/applications/{name}/sync</code> therefore only accepts
+<code>dry_run=true</code>; any other call is refused with <code>403</code> and recorded in the audit log.
+Previously any editor could sync directly, bypassing the two-approver rule.</p>
+<p>For emergencies, <code>ARGOCD_ALLOW_DIRECT_SYNC=true</code> lets an <strong>admin</strong> sync directly. Each
+such sync is audited as a break-glass action (<code>details.break_glass: true</code>).</p>
+<p>Sync (allowed or refused), application create/delete and repository registration
+are all written to the audit log. Repository credentials are never logged.</p>
 <h2 id="next-steps">Next Steps</h2>
 <ol>
 <li>
@@ -279,8 +339,10 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <p><strong>Error:</strong> <code>ArgoCD client initialization failed</code></p>
 <p><strong>Solution:</strong></p>
 <ol>
-<li>Check ARGOCD_SERVER environment variable</li>
+<li>Check ARGOCD_SERVER environment variable (a bare <code>host:port</code> now means <code>https://</code>)</li>
+<li>Check ARGOCD_ADMIN_PASSWORD is set (the plugin reports <code>unconfigured</code> otherwise)</li>
 <li>Verify ArgoCD is accessible: <code>curl http://argocd-server:8080/healthz</code></li>
+<li>For certificate errors, set <code>ARGOCD_CA_BUNDLE</code>; <code>ARGOCD_VERIFY_TLS=false</code> only for local testing</li>
 <li>Check firewall/network settings</li>
 </ol>
 <h3 id="receptor-connection-failed">Receptor Connection Failed</h3>
@@ -304,9 +366,11 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

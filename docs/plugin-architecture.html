@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diffplane Plugin Architecture: Diffplane docs</title>
   <meta name="description" content="Diffplane now features a modular plugin architecture that allows extending functionality without modifying the core application. This enables clean separation of concerns and makes">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -146,32 +148,32 @@ volumes:
   service_data:
 </code></pre>
 <h2 id="available-plugins">Available Plugins</h2>
-<h3 id="terraform-executor-plugin">Terraform Executor Plugin</h3>
+<h3 id="opentofu-executor-plugin">OpenTofu Executor Plugin</h3>
 <p><strong>Name</strong>: <code>terraform_executor</code><br />
 <strong>Version</strong>: 1.0.0<br />
-<strong>Description</strong>: GitLab CI Terraform Executor integration for infrastructure-as-code deployments</p>
+<strong>Description</strong>: GitLab CI OpenTofu Executor integration for infrastructure-as-code deployments</p>
 <h4 id="features">Features</h4>
 <ul>
-<li>Register and manage Terraform executor nodes</li>
-<li>Execute Terraform commands (plan, apply, destroy)</li>
+<li>Register and manage OpenTofu executor nodes</li>
+<li>Execute OpenTofu commands (plan, apply, destroy)</li>
 <li>Track execution history and status</li>
 <li>Integration with Diffplane change management</li>
 </ul>
 <h4 id="api-endpoints">API Endpoints</h4>
 <p>All endpoints are automatically mounted under <code>/api/plugins/terraform_executor/</code>:</p>
 <ul>
-<li><code>GET /executors</code> - List all Terraform executors</li>
+<li><code>GET /executors</code> - List all OpenTofu executors</li>
 <li><code>POST /executors</code> - Register a new executor</li>
 <li><code>GET /executors/{executor_id}</code> - Get executor details</li>
 <li><code>DELETE /executors/{executor_id}</code> - Delete an executor</li>
-<li><code>POST /execute</code> - Execute a Terraform command</li>
-<li><code>GET /executions</code> - List Terraform executions</li>
+<li><code>POST /execute</code> - Execute an OpenTofu command</li>
+<li><code>GET /executions</code> - List OpenTofu executions</li>
 <li><code>GET /executions/{execution_id}</code> - Get execution details</li>
 </ul>
 <h4 id="ui-integration">UI Integration</h4>
 <p>The plugin adds:</p>
 <ul>
-<li><strong>Terraform Executor</strong> button in the toolbar (admin only)</li>
+<li><strong>OpenTofu Executor</strong> button in the toolbar (admin only)</li>
 <li>Executor management interface</li>
 <li>Execution history and status tracking</li>
 <li>Quick execute actions</li>
@@ -339,9 +341,11 @@ health = plugin.health_check()
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

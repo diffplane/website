@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diffplane: Diffplane docs</title>
   <meta name="description" content="Modern infrastructure change management platform built with Python/FastAPI">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -30,7 +32,7 @@
 <h3 id="prerequisites">Prerequisites</h3>
 <ul>
 <li><strong>Docker</strong> and <strong>Docker Compose V2</strong> (<code>docker compose</code>)</li>
-<li><strong>Python 3.11, 3.12 or 3.13</strong> (for local development)</li>
+<li><strong>Python 3.14</strong> (for local development; the version the images ship and CI tests)</li>
 <li><strong>PostgreSQL 16+</strong> (managed by Docker Compose)</li>
 </ul>
 <h3 id="launch-with-docker-compose">Launch with Docker Compose</h3>
@@ -49,7 +51,7 @@ open http://localhost:8080
 <li>Password: <code>adminpass</code></li>
 <li>Role: <code>admin</code> (full access)</li>
 </ul>
-<p>Other accounts: <code>editor:editorpass</code> and <code>reviewer:reviewerpass</code> (editor role), <code>viewer:viewpass</code> (viewer role). Every change needs two approvers other than its author, so approving one locally takes two of <code>admin</code>, <code>editor</code> and <code>reviewer</code>.</p>
+<p>Other accounts: <code>editor:editorpass</code>, <code>reviewer:reviewerpass</code> and <code>approver:approverpass</code> (editor role), <code>viewer:viewpass</code> (viewer role). Every change needs two approvers other than its author, so approving one locally takes two of <code>admin</code>, <code>editor</code>, <code>reviewer</code> and <code>approver</code>. A production change whose commit has no security scan result yet needs a third.</p>
 <h3 id="initialize-vault-with-test-secrets">Initialize Vault with Test Secrets</h3>
 <pre><code class="language-bash"># Wait for Vault to be ready, then initialize with test secrets
 ./scripts/init-vault.sh
@@ -69,7 +71,7 @@ vault kv list secret/
 <li><strong>Redis 7</strong>: Port 6379. Used only by <code>argocd-repo-server</code>; Diffplane itself does not connect to it.</li>
 <li><strong>ArgoCD</strong>: GitOps controller for Kubernetes deployments</li>
 <li><strong>Receptor Nodes</strong>: Distributed Ansible execution across datacenters</li>
-<li><strong>Terraform Executor</strong>: Managed Terraform/OpenTofu execution</li>
+<li><strong>OpenTofu Executor</strong>: Managed OpenTofu execution (<code>tofu</code>, from the official OpenTofu image; Terraform configurations and state work unchanged, <code>TF_BINARY=terraform</code> selects Terraform)</li>
 </ul>
 <h2 id="-key-features">🎯 Key Features</h2>
 <h3 id="-implemented--active">✅ Implemented &amp; Active</h3>
@@ -134,7 +136,7 @@ vault kv list secret/
 </tr>
 <tr>
 <td><strong>Plan Ingestion</strong></td>
-<td>Ingestion and management of Terraform/Ansible plan outputs</td>
+<td>Ingestion and management of OpenTofu/Ansible plan outputs</td>
 <td>✅ Active</td>
 </tr>
 <tr>
@@ -153,8 +155,8 @@ vault kv list secret/
 <td>✅ Active</td>
 </tr>
 <tr>
-<td><strong>Terraform Executor</strong></td>
-<td>Managed Terraform/OpenTofu execution</td>
+<td><strong>OpenTofu Executor</strong></td>
+<td>Managed OpenTofu execution</td>
 <td>✅ Active</td>
 </tr>
 <tr>
@@ -174,7 +176,7 @@ vault kv list secret/
 </tr>
 <tr>
 <td><strong>Docker Build</strong></td>
-<td>Python 3.13-slim image</td>
+<td>Python 3.14-slim image</td>
 <td>✅ Active</td>
 </tr>
 <tr>
@@ -245,7 +247,7 @@ vault kv list secret/
         │              │              │              │
         ▼              ▼              ▼              ▼
     ┌───────┐    ┌──────────┐   ┌──────────┐   ┌──────────┐
-    │  DB   │    │  ArgoCD  │   │ Receptor │   │Terraform │
+    │  DB   │    │  ArgoCD  │   │ Receptor │   │OpenTofu  │
     │ (PG)  │    │  Plugin  │   │  Plugin  │   │  Plugin  │
     └───────┘    └──────────┘   └──────────┘   └──────────┘
 </code></pre>
@@ -253,7 +255,7 @@ vault kv list secret/
 <pre><code>Diffplane/
 ├── main.py                    # FastAPI application core
 ├── requirements.txt           # Python dependencies
-├── Dockerfile                 # Python 3.13-slim image
+├── Dockerfile                 # Python 3.14-slim image
 ├── docker-compose.yml         # Multi-service orchestration
 ├── migrate.py                 # Database migration runner
 │
@@ -262,7 +264,7 @@ vault kv list secret/
 │   ├── base.py               # BasePlugin interface
 │   ├── argocd/               # ArgoCD integration
 │   ├── ansible_receptor/     # Ansible Receptor integration
-│   ├── terraform_executor/   # Terraform/OpenTofu execution
+│   ├── terraform_executor/   # OpenTofu execution
 │   ├── github_actions/       # GitHub Actions integration
 │   ├── gitlab_cicd/          # GitLab CI/CD integration
 │   └── secrets_manager/      # Secrets discovery &amp; rotation
@@ -437,9 +439,12 @@ matter most:</p>
 </tbody>
 </table></div>
 <h3 id="authentication-setup">Authentication Setup</h3>
-<pre><code class="language-bash"># Basic auth users (format: username:password:role)
-export BASIC_AUTH_USERS='admin:adminpass:admin,editor:editorpass:editor,reviewer:reviewerpass:editor,viewer:viewpass:viewer'
+<pre><code class="language-bash"># Basic auth users (format: username:password_hash:role); there are no built-in users
+python scripts/hash_password.py admin 'a-long-passphrase' admin
+export BASIC_AUTH_USERS='admin:scrypt.…:admin,alice:scrypt.…:editor,bob:scrypt.…:editor'
 </code></pre>
+<p>The demo passwords (<code>adminpass</code>, …) are refused at startup with <code>DIFFPLANE_ENV=PROD</code>.
+In development mode -- any other value, or none -- they are allowed, with a warning.</p>
 <h3 id="database-setup">Database Setup</h3>
 <pre><code class="language-bash">export DATABASE_URL='postgresql://diffplane:diffplane@localhost:5432/diffplane?sslmode=disable'
 </code></pre>
@@ -457,9 +462,14 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
 # Set environment variables
-export DATABASE_URL='postgresql://diffplane:diffplane@localhost:5432/diffplane'
+export MIGRATION_DATABASE_URL='postgresql://diffplane:diffplane@localhost:5432/diffplane'
+export DATABASE_URL='postgresql://diffplane_app:diffplane_app@localhost:5432/diffplane'
+export DIFFPLANE_APP_DB_PASSWORD=diffplane_app   # migrate.py creates the app role
+export DIFFPLANE_ENV=DEV   # anything but PROD: demo passwords, unsigned fixtures
 export BASIC_AUTH_USERS='admin:adminpass:admin'
 export SESSION_SECRET=&quot;$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')&quot;
+export LEDGER_HMAC_KEY=&quot;$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')&quot;
+export GOVERNANCE_SIGNING_KEY=&quot;$(python scripts/generate_signing_key.py --governance | head -1 | cut -d= -f2-)&quot;
 export COOKIE_SECURE=false   # local HTTP only
 
 # Run migrations
@@ -511,17 +521,19 @@ GET  /logout                            # Logout and clear cookie
 
 GET  /api/changes                       # List all changes
 GET  /api/changes/{change_id}          # Get change details
-POST /api/changes/{change_id}/deploy   # Trigger deployment
+POST /api/changes/{change_id}/deploy   # Trigger deployment (body: {&quot;environment&quot;: ...})
 POST /api/changes/{change_id}/approve  # Approve a change (admin/editor)
 POST /api/changes/{change_id}/reject   # Reject a change (admin/editor)
 POST /api/changes/{change_id}/rollback # Rollback a change's last deployment
-DELETE /api/changes/{change_id}        # Delete a change (admin)
+DELETE /api/changes/{change_id}        # Delete a change (admin; refused once it has approvals or deployments)
 POST /api/changes/{change_id}/evaluate-policy # Evaluate change using OPA
 
 GET  /api/plans                        # List ingested plans
-POST /api/plans                        # Ingest a new plan (Ansible/Terraform)
+POST /api/plans                        # Ingest a new plan (Ansible/OpenTofu)
 
 GET  /api/audit-log                    # Query immutable system audit logs
+GET  /api/audit-log/verify             # Verify the chain and signed checkpoints (admin)
+POST /api/audit-log/checkpoints        # Record and export a signed checkpoint (admin)
 GET  /api/notifications/config         # Fetch system notification channels config
 POST /api/notifications/config        # Update system notification channels config
 
@@ -531,6 +543,20 @@ GET  /api/deployments/{deployment_id}/logs  # Get deployment logs
 GET  /api/plugins                       # List all plugins
 GET  /api/plugins/{plugin_name}/health  # Plugin health check
 </code></pre>
+<p><strong>What a deploy runs.</strong> Deploys run what the approvers saw, nothing chosen at
+deploy time:</p>
+<ul>
+<li>A change whose repository has deploy settings runs those (OpenTofu, ArgoCD,
+GitLab, Ansible), from the approved commit, and only if the source project is the
+change's repository.</li>
+<li>A change without them must declare its run when created:
+<code>&quot;payload&quot;: {&quot;deploy&quot;: {&quot;playbook&quot;: &quot;deploy-change.yml&quot;, &quot;inventory&quot;: &quot;staging.ini&quot;, &quot;extra_vars&quot;: {...}}}</code>. The declaration is part of what approvers sign. A deploy
+request may repeat these values but not change them (400); a change without a
+declaration cannot be deployed manually. (Before December 2026 the deploy request
+chose the playbook, inventory and variables freely.)</li>
+<li>The request creates a signed deployment order. The worker verifies the signature
+and that the change is still approved on the same subject before running it.</li>
+</ul>
 <h3 id="plugin-endpoints">Plugin Endpoints</h3>
 <p>Plugins mount routes under <code>/api/plugins/{plugin_name}/</code>:</p>
 <pre><code># ArgoCD Plugin
@@ -549,7 +575,7 @@ GET    /api/plugins/ansible_receptor/datacenters
 # Playbooks are not executed through this plugin directly; deployments are
 # triggered with POST /api/changes/{change_id}/deploy.
 
-# Terraform Executor Plugin
+# OpenTofu Executor Plugin
 GET    /api/plugins/terraform_executor/health
 GET    /api/plugins/terraform_executor/executors
 POST   /api/plugins/terraform_executor/executors
@@ -625,16 +651,17 @@ docker compose up -d --build app
 <h2 id="-deployment">🚢 Deployment</h2>
 <h3 id="kubernetes-with-helm">Kubernetes with Helm</h3>
 <pre><code class="language-bash"># Install Helm chart
+# Secrets and the two database roles: see deploy/helm/diffplane/README.md
 helm install diffplane ./deploy/helm/diffplane \
-  --set database.url=&quot;postgresql://user:pass@host:5432/db&quot; \
-  --set auth.users=&quot;admin:adminpass:admin&quot;
+  --set existingSecret=diffplane-secrets \
+  --set migrations.existingSecret=diffplane-migrations
 
 # Upgrade
 helm upgrade diffplane ./deploy/helm/diffplane
 </code></pre>
 <h3 id="environment-requirements">Environment Requirements</h3>
 <ul>
-<li><strong>Python</strong>: 3.11+</li>
+<li><strong>Python</strong>: 3.14</li>
 <li><strong>PostgreSQL</strong>: 16+</li>
 <li><strong>Redis</strong>: 7+ (for plugins)</li>
 <li><strong>Memory</strong>: 512MB minimum, 2GB recommended</li>
@@ -705,9 +732,11 @@ curl -u admin:adminpass http://localhost:8080/api/user
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

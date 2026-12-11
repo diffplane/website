@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>terminal</title>
+<!-- Replays a capture.py recording: record.js calls play(steps). Nothing here runs
+     commands; every line shown is what the step printed when it ran. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1020; }
+  #__rec_cursor { display: none !important; }
+  .win { position: absolute; inset: 28px; border-radius: 12px; overflow: hidden; background: #0f172a;
+         box-shadow: 0 20px 60px rgba(0,0,0,.45); border: 1px solid #1e293b; display: flex; flex-direction: column; }
+  .bar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: #111827;
+         border-bottom: 1px solid #1f2937; color: #cbd5e1; font: 600 15px/1 ui-sans-serif, system-ui, sans-serif; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .title { margin-left: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand { margin-left: auto; font-weight: 500; color: #818cf8; }
+  pre { flex: 1; margin: 0; padding: 18px 22px; overflow: hidden; color: #e2e8f0; white-space: pre-wrap;
+        word-break: break-word; font: 17px/1.45 "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, monospace; }
+  .prompt { color: #34d399; }
+  .cmd { color: #f8fafc; font-weight: 600; }
+  .dim { color: #94a3b8; }
+  .sec { color: #c4b5fd; font-weight: 700; }
+  .ok { color: #4ade80; font-weight: 700; }
+  .bad { color: #f87171; font-weight: 700; }
+  .warn { color: #fbbf24; }
+  .caret { display: inline-block; width: 10px; height: 20px; background: #e2e8f0; vertical-align: -3px;
+           animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span>
+    <span class="dot" style="background:#4ade80"></span><span class="title" id="title"></span><span class="brand" id="brand"></span></div>
+  <pre id="out"></pre>
+</div>
+<script>
+const out = document.getElementById('out');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function styleLine(line) {
+  const e = esc(line);
+  if (line.startsWith('▾ ')) return `<span class="sec">${e}</span>`;
+  if (/^diffplane: .*(refused|failed|could not)/.test(line)) return `<span class="bad">${e}</span>`;
+  if (/^diffplane: .*succeeded on /.test(line)) return `<span class="ok">${e}</span>`;
+  if (/^diffplane: /.test(line)) return `<span class="warn">${e}</span>`;
+  if (/^(fatal|ERROR|Error)/.test(line)) return `<span class="bad">${e}</span>`;
+  if (/^(ok|changed): \[/.test(line)) return `<span class="ok">${e}</span>`;
+  if (/^\s*[{}"]|^\s*"valid"/.test(line)) return e;
+  if (/^(PLAY|TASK)/.test(line)) return `<span class="dim">${e}</span>`;
+  return e;
+}
+
+function scroll() { out.scrollTop = out.scrollHeight; }
+
+// steps: [{title, cmd, output, exit}], opts: {brand, prompt, footer: 'gitlab'|'shell', lineMs, typeMs, holdMs}
+window.play = async function (steps, opts = {}) {
+  document.getElementById('brand').textContent = opts.brand || '';
+  const prompt = opts.prompt || '$';
+  for (const step of steps) {
+    document.getElementById('title').textContent = step.title || '';
+    out.innerHTML = '';
+    out.innerHTML += `<span class="prompt">${esc(prompt)}</span> `;
+    const cmd = document.createElement('span'); cmd.className = 'cmd'; out.appendChild(cmd);
+    const caret = document.createElement('span'); caret.className = 'caret'; out.appendChild(caret);
+    await sleep(500);
+    for (const ch of step.cmd) { cmd.textContent += ch; await sleep(opts.typeMs || 38); }
+    await sleep(350);
+    caret.remove();
+    out.insertAdjacentHTML('beforeend', '\n');
+    const lines = step.output ? step.output.split('\n') : [];
+    // Long logs scroll at a readable pace; short ones line by line.
+    const lineMs = opts.lineMs || (lines.length > 60 ? 22 : 60);
+    for (const line of lines) {
+      out.insertAdjacentHTML('beforeend', styleLine(line) + '\n');
+      scroll();
+      await sleep(/^diffplane: |^▾ /.test(line) ? 380 : lineMs);
+    }
+    if (opts.footer === 'gitlab') {
+      out.insertAdjacentHTML('beforeend', step.exit === 0
+        ? '\n<span class="ok">Job succeeded</span>\n'
+        : `\n<span class="bad">ERROR: Job failed: exit code ${step.exit}</span>\n`);
+    } else {
+      out.insertAdjacentHTML('beforeend', `<span class="prompt">${esc(prompt)}</span> `);
+    }
+    scroll();
+    await sleep(step.hold || opts.holdMs || 2600);
+  }
+};
+</script>
+</body>
+</html>

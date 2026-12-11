@@ -1,0 +1,29 @@
+{
+ "clip": "receptor-node",
+ "steps": [
+  {
+   "title": "Register the node",
+   "cmd": "curl -s -b cookies.txt -X POST https://diffplane.example.com/api/plugins/ansible_receptor/nodes -H 'Content-Type: application/json' -d '{\"node_id\": \"exec-01.dc1.example.com\", \"node_name\": \"exec-01\", \"datacenter\": \"dc1\", \"address\": \"exec-01.dc1.example.com:27199\"}' | jq '{node_id, datacenter, address, status}'",
+   "output": "{\n  \"node_id\": \"exec-01.dc1.example.com\",\n  \"datacenter\": \"dc1\",\n  \"address\": \"exec-01.dc1.example.com:27199\",\n  \"status\": \"active\"\n}",
+   "exit": 0
+  },
+  {
+   "title": "Issue its install bundle (the private key is left out on screen)",
+   "cmd": "curl -s -b cookies.txt -X POST https://diffplane.example.com/api/plugins/ansible_receptor/nodes/exec-01.dc1.example.com/bundle | jq 'del(.node_key) | {node_id, serial, fingerprint, not_after, node_crt: (.node_crt[0:64] + \"...\"), ca_crt: (.ca_crt[0:64] + \"...\")}'",
+   "output": "{\n  \"node_id\": \"exec-01.dc1.example.com\",\n  \"serial\": \"52227961c9ade290c9f6397fed0287620cf16ff5\",\n  \"fingerprint\": \"5B:19:29:78:7D:76:DD:F3:E8:DD:61:21:13:53:90:DB:62:81:B3:78:B8:24:32:63:E1:A2:86:AB:AC:04:D3:19\",\n  \"not_after\": \"2028-12-09T22:46:08.940380Z\",\n  \"node_crt\": \"-----BEGIN CERTIFICATE-----\\nMIIEfjCCAmagAwIBAgIUUiJ5Ycmt4pDJ9jl/...\",\n  \"ca_crt\": \"-----BEGIN CERTIFICATE-----\\nMIIFHzCCAwegAwIBAgIEaxsq3DANBgkqhkiG...\"\n}",
+   "exit": 0
+  },
+  {
+   "title": "Only the certificate's serial and fingerprint are kept",
+   "cmd": "curl -s -b cookies.txt https://diffplane.example.com/api/plugins/ansible_receptor/nodes/exec-01.dc1.example.com | jq '.node_metadata.certificate'",
+   "output": "{\n  \"serial\": \"52227961c9ade290c9f6397fed0287620cf16ff5\",\n  \"issued_at\": \"2026-12-10T22:46:08.958390Z\",\n  \"issued_by\": \"admin\",\n  \"not_after\": \"2028-12-09T22:46:08.940380+00:00\",\n  \"fingerprint\": \"5B:19:29:78:7D:76:DD:F3:E8:DD:61:21:13:53:90:DB:62:81:B3:78:B8:24:32:63:E1:A2:86:AB:AC:04:D3:19\",\n  \"ca_fingerprint\": \"F5:6C:7A:2A:8C:FD:59:1D:08:3C:19:BA:E7:A2:5E:BF:0B:1F:6A:07:60:92:69:5C:D8:FA:BC:68:32:44:3D:DF\"\n}",
+   "exit": 0
+  },
+  {
+   "title": "...and the issue is audited",
+   "cmd": "curl -s -b cookies.txt 'https://diffplane.example.com/api/audit-log?action=node.certificate.issue&limit=1' | jq '.[0] | {actor, action, resource_id, details}'",
+   "output": "{\n  \"actor\": \"admin\",\n  \"action\": \"node.certificate.issue\",\n  \"resource_id\": \"exec-01.dc1.example.com\",\n  \"details\": {\n    \"serial\": \"52227961c9ade290c9f6397fed0287620cf16ff5\",\n    \"dns_names\": [\n      \"exec-01.dc1.example.com\"\n    ],\n    \"not_after\": \"2028-12-09T22:46:08.940380+00:00\",\n    \"fingerprint\": \"5B:19:29:78:7D:76:DD:F3:E8:DD:61:21:13:53:90:DB:62:81:B3:78:B8:24:32:63:E1:A2:86:AB:AC:04:D3:19\",\n    \"ip_addresses\": []\n  }\n}",
+   "exit": 0
+  }
+ ]
+}

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Compliance &amp; Policy Management Guide: Diffplane docs</title>
   <meta name="description" content="This guide explains how Diffplane handles Open Policy Agent (OPA) integration, details the API routes for managing policies dynamically, and provides production-ready Rego policy e">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -43,9 +45,23 @@
                                                               │ OPA Agent │
                                                               └───────────┘
 </code></pre>
+<blockquote>
+<p><strong>Policies are code, reviewed like code.</strong> Rego decides how many approvers a change
+needs and when deployments may run. Importing it through the API let one person --
+originally any editor -- change those rules for everyone, effective at once, with no
+second pair of eyes. The import and delete API is therefore <strong>off by default</strong>
+(<code>POLICY_IMPORT_ENABLED=false</code>): change <code>policies/</code> through a reviewed commit, and
+mount the directory read-only into both the app and OPA. The Helm chart refuses to
+render with the API enabled. The steps below describe the API when a development
+stack turns it back on; it is then admin-only and every import and deletion is
+audited.</p>
+<p>OPA's own REST API is protected too: run OPA with <code>--authentication=token --authorization=basic</code> and give it and Diffplane the same <code>OPA_TOKEN</code>
+(<code>policies/system/authz.rego</code>). Without that, anyone who can reach OPA's port can
+replace the policies directly.</p>
+</blockquote>
 <ol>
 <li>
-<p><strong>Policy Injection</strong>: Policies can be imported directly via the <strong>Settings &amp; Compliance</strong> tab or the REST API.</p>
+<p><strong>Policy Injection</strong>: With <code>POLICY_IMPORT_ENABLED=true</code>, policies can be imported via the <strong>Settings &amp; Compliance</strong> tab or the REST API.</p>
 </li>
 <li>
 <p><strong>Validation</strong>: Before anything is written, the policy is compile-checked by uploading it to
@@ -87,7 +103,7 @@ yourself, carry that flag across.</p>
 <ul>
 <li><strong>Method</strong>: <code>POST</code></li>
 <li><strong>Path</strong>: <code>/api/policies/import</code></li>
-<li><strong>Access</strong>: Editor / Admin Roles</li>
+<li><strong>Access</strong>: Admin only, and only with <code>POLICY_IMPORT_ENABLED=true</code> (otherwise 403, recorded as a denial)</li>
 <li><strong>Payload</strong>:<pre><code class="language-json">{
   &quot;name&quot;: &quot;sox_compliance.rego&quot;,
   &quot;content&quot;: &quot;package diffplane.compliance\n\ndefault allow = false...&quot;
@@ -99,7 +115,7 @@ yourself, carry that flag across.</p>
 <ul>
 <li><strong>Method</strong>: <code>DELETE</code></li>
 <li><strong>Path</strong>: <code>/api/policies/{filename}</code></li>
-<li><strong>Access</strong>: Admin Role only</li>
+<li><strong>Access</strong>: Admin only, and only with <code>POLICY_IMPORT_ENABLED=true</code>; audited</li>
 </ul>
 <hr />
 <h2 id="3-financial-compliance-policy-examples">3. Financial Compliance Policy Examples</h2>
@@ -268,9 +284,11 @@ deny[msg] {
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

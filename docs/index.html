@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Documentation: Diffplane docs</title>
   <meta name="description" content="Diffplane documentation: guides, integrations, plugins and examples.">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -31,6 +33,18 @@
   <li><a href="product-manual-and-dev-guide.html">Diffplane</a> <span class="muted">docs/product_manual_and_dev_guide.md</span></li>
   <li><a href="project-architecture-and-feature-matrix.html">Diffplane — Architecture &amp; Feature Matrix</a> <span class="muted">docs/project_architecture_and_feature_matrix.md</span></li>
   <li><a href="helm-chart.html">Diffplane Helm chart</a> <span class="muted">deploy/helm/diffplane/README.md</span></li>
+</ul>
+<h2>Help</h2>
+<ul class="doc-list">
+  <li><a href="help.html">Help</a> <span class="muted">docs/HELP.md</span></li>
+  <li><a href="help-development-mode.html">Help: Development mode</a> <span class="muted">docs/HELP_DEVELOPMENT_MODE.md</span></li>
+  <li><a href="help-approvals.html">Help: Approving a change</a> <span class="muted">docs/HELP_APPROVALS.md</span></li>
+  <li><a href="help-deploying.html">Help: Deploying an approved change</a> <span class="muted">docs/HELP_DEPLOYING.md</span></li>
+  <li><a href="help-gitlab-ci-deploy.html">Help: Deploying from GitLab CI, per datacenter</a> <span class="muted">docs/HELP_GITLAB_CI_DEPLOY.md</span></li>
+  <li><a href="help-audit-integrity.html">Help: Checking the audit log is intact</a> <span class="muted">docs/HELP_AUDIT_INTEGRITY.md</span></li>
+  <li><a href="help-secret-rotation.html">Help: Rotating a secret</a> <span class="muted">docs/HELP_SECRET_ROTATION.md</span></li>
+  <li><a href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a> <span class="muted">docs/HELP_RECEPTOR_NODES.md</span></li>
+  <li><a href="help-install-helm.html">Help: Installing with Helm</a> <span class="muted">docs/HELP_INSTALL_HELM.md</span></li>
 </ul>
 <h2>Governance &amp; compliance</h2>
 <ul class="doc-list">
@@ -76,7 +90,8 @@
   <li><a href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a> <span class="muted">examples/ARGOCD_INTEGRATION.md</span></li>
   <li><a href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a> <span class="muted">examples/secrets-management-examples.md</span></li>
   <li><a href="example-ansible.html">Ansible Integration Testing</a> <span class="muted">examples/ansible/README.md</span></li>
-  <li><a href="example-terraform.html">Example Terraform Configuration</a> <span class="muted">examples/terraform/README.md</span></li>
+  <li><a href="example-terraform.html">Example OpenTofu Configuration</a> <span class="muted">examples/terraform/README.md</span></li>
+  <li><a href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a> <span class="muted">examples/gitlab-ci-datacenters/README.md</span></li>
 </ul>
 <h2>Project</h2>
 <ul class="doc-list">
@@ -87,9 +102,11 @@
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

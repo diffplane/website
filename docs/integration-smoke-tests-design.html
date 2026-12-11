@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diffplane Smoke &amp; Integration Tests: Diffplane docs</title>
   <meta name="description" content="This document describes the design, implementation, and execution of the end-to-end integration smoke tests for Diffplane.">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -40,7 +42,7 @@
 <ul>
 <li><strong>Problem</strong>: The official ArgoCD server container crashes in standalone mode without access to a live Kubernetes API.</li>
 <li><strong>Solution</strong>: Replaced the ArgoCD image in <code>docker-compose.yml</code> with a lightweight custom Python mock server (<code>examples/argocd/argocd_mock_server.py</code>) that implements ArgoCD's REST API (<code>/healthz</code>, <code>/api/v1/session</code>, and <code>/api/v1/applications</code>). This permits testing the plugin's discovery, listing, and synchronization logic end-to-end.</li>
-<li><strong>Recipe</strong>: Standardized inside <code>docker-compose.yml</code> using <code>image: python:3.11-slim</code>.</li>
+<li><strong>Recipe</strong>: Standardized inside <code>docker-compose.yml</code> using <code>image: python:3.14-slim</code>.</li>
 </ul>
 <h3 id="c-ansible-receptor-plugin-receptor-node">C. Ansible Receptor Plugin (Receptor Node)</h3>
 <ul>
@@ -50,11 +52,11 @@
 <li><strong>Wrapper</strong>: Developed <code>examples/ansible/ansible_runner_wrapper.py</code> inside <code>receptor-node-01</code> to parse <code>key=value</code> execution parameters, dynamically translate workspace directory paths, and execute <code>ansible-runner</code> with a writable artifacts folder (<code>/tmp/artifacts</code>) since the playbook volume is read-only.</li>
 <li><strong>Configuration</strong>: Updated <code>receptor.conf</code> with <code>allowruntimeparams: true</code>.</li>
 </ul>
-<h3 id="d-terraform-executor-plugin">D. Terraform Executor Plugin</h3>
+<h3 id="d-opentofu-executor-plugin">D. OpenTofu Executor Plugin</h3>
 <ul>
-<li><strong>Dockerfile</strong>: Created <code>Dockerfile.terraform</code> to build a custom Terraform image with <code>python3</code> installed.</li>
-<li><strong>Service</strong>: Developed a lightweight HTTP listener (<code>examples/terraform/terraform_server.py</code>) inside the Alpine-based <code>terraform-executor</code> container. It listens on port <code>8080</code> and runs real <code>terraform init</code> and <code>terraform plan</code> commands on copied work configurations.</li>
-<li><strong>Action</strong>: Registers the executor in Diffplane, verifies its health status, and triggers a real <code>terraform plan</code> run.</li>
+<li><strong>Dockerfile</strong>: Created <code>Dockerfile.terraform</code> to build a custom OpenTofu image with <code>python3</code> installed.</li>
+<li><strong>Service</strong>: Developed a lightweight HTTP listener (<code>examples/terraform/terraform_server.py</code>) inside the Alpine-based <code>terraform-executor</code> container. It listens on port <code>8080</code> and runs real <code>tofu init</code> and <code>tofu plan</code> commands on copied work configurations.</li>
+<li><strong>Action</strong>: Registers the executor in Diffplane, verifies its health status, and triggers a real <code>tofu plan</code> run.</li>
 </ul>
 <h3 id="e-gitlab-cicd--github-actions-plugins">E. GitLab CI/CD &amp; GitHub Actions Plugins</h3>
 <ul>
@@ -100,10 +102,10 @@ Running command: bash scripts/init-vault.sh
 ⏳ Polling deployment status (may take up to 20 seconds)...
 ✅ PASS - Ansible Deployment Succeeded
 
-7️⃣ Testing Terraform Executor Plugin...
-✅ PASS - Register Terraform Executor (Already registered)
-✅ PASS - Terraform Executor Health Check
-✅ PASS - Execute Terraform Plan (completed)
+7️⃣ Testing OpenTofu Executor Plugin...
+✅ PASS - Register OpenTofu Executor (Already registered)
+✅ PASS - OpenTofu Executor Health Check
+✅ PASS - Execute OpenTofu Plan (completed)
 
 8️⃣ Testing GitLab CI/CD Webhook...
 ✅ PASS - GitLab Webhook Trigger
@@ -141,9 +143,11 @@ Running command: bash scripts/init-vault.sh
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>

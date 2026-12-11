@@ -62,6 +62,18 @@ SECTIONS = [
         "docs/project_architecture_and_feature_matrix.md",
         "deploy/helm/*/README.md",
     ]),
+    ("Help", [
+        "docs/HELP.md",
+        "docs/HELP_DEVELOPMENT_MODE.md",
+        "docs/HELP_APPROVALS.md",
+        "docs/HELP_DEPLOYING.md",
+        "docs/HELP_GITLAB_CI_DEPLOY.md",
+        "docs/HELP_AUDIT_INTEGRITY.md",
+        "docs/HELP_SECRET_ROTATION.md",
+        "docs/HELP_RECEPTOR_NODES.md",
+        "docs/HELP_INSTALL_HELM.md",
+        "docs/HELP_*.md",
+    ]),
     ("Governance & compliance", [
         "docs/COMPLIANCE_AND_POLICIES.md",
         "docs/OPA_INTEGRATION.md",

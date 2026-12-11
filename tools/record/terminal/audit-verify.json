@@ -1,0 +1,35 @@
+{
+ "clip": "audit-verify",
+ "steps": [
+  {
+   "title": "The audit log, verified: every record's hash recomputed",
+   "cmd": "curl -s -b cookies.txt https://diffplane.example.com/api/audit-log/verify | jq '{valid, records_chained, head_id, checkpoints_checked}'",
+   "output": "{\n  \"valid\": true,\n  \"records_chained\": 64,\n  \"head_id\": 64,\n  \"checkpoints_checked\": 0\n}",
+   "exit": 0
+  },
+  {
+   "title": "Rewrite who approved CHG-1042 (record 15): as the application's own login",
+   "cmd": "psql -U diffplane_app -c \"UPDATE audit_log SET actor='editor' WHERE id=15\"",
+   "output": "ERROR:  permission denied for table audit_log",
+   "exit": 1
+  },
+  {
+   "title": "As the schema owner: the append-only trigger refuses it",
+   "cmd": "psql -U diffplane -c \"UPDATE audit_log SET actor='editor' WHERE id=15\"",
+   "output": "ERROR:  UPDATE on audit_log is not permitted: governance records are append-only\nCONTEXT:  PL/pgSQL function diffplane_append_only() line 3 at RAISE",
+   "exit": 1
+  },
+  {
+   "title": "A superuser switches the trigger off first",
+   "cmd": "psql -U diffplane -c \"ALTER TABLE audit_log DISABLE TRIGGER audit_log_append_only; UPDATE audit_log SET actor='editor' WHERE id=15\"",
+   "output": "ALTER TABLE\nUPDATE 1",
+   "exit": 0
+  },
+  {
+   "title": "Verify again: the edited record no longer matches its hash",
+   "cmd": "curl -s -b cookies.txt https://diffplane.example.com/api/audit-log/verify | jq '{valid, checked, broken_at, reason}'",
+   "output": "{\n  \"valid\": false,\n  \"checked\": 15,\n  \"broken_at\": 15,\n  \"reason\": \"record contents do not match its stored hash -- the record was modified\"\n}",
+   "exit": 0
+  }
+ ]
+}

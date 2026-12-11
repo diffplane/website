@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tamper-Evident Ledger: Diffplane docs</title>
   <meta name="description" content="How Diffplane makes the audit log and the compliance attestation ledger trustworthy, what that does and does not guarantee, and how to operate it.">
+  <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -15,9 +16,10 @@
   <nav>
     <a href="../">Overview</a>
     <a href="../examples.html">Examples</a>
-    <a href="../plugins.html">Writing plugins</a>
+    <a href="../plugins.html">Plugins</a>
+    <a href="../security.html">Security</a>
     <a href="../docs/" aria-current="page">Docs</a>
-    <a href="https://github.com/diffplane/diffplane">GitHub</a>
+    <a class="gh" href="https://github.com/diffplane/diffplane"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
   </nav>
 </div></header>
 
@@ -26,6 +28,12 @@
 <h1 id="tamper-evident-ledger">Tamper-Evident Ledger</h1>
 <p>How Diffplane makes the audit log and the compliance attestation ledger trustworthy, what
 that does and does not guarantee, and how to operate it.</p>
+<blockquote>
+<p><strong>Scope.</strong> This page covers the audit log and the attestation ledger. The same
+approach now protects the records that <em>grant</em> authority -- approval decisions and
+deployment orders -- and the database itself is locked down so the application
+cannot rewrite any of them. Sections 7 and 8 cover that.</p>
+</blockquote>
 <p>Before this existed, both claimed properties they did not have. The audit log was
 documented as &quot;immutable&quot; while being an ordinary table any database write could
 alter. Attestation &quot;signatures&quot; were unkeyed SHA-256 digests over caller-supplied
@@ -118,9 +126,12 @@ ATTESTATION_SIGNING_KEY=
 </code></pre>
 <p>prints the private key for <code>ATTESTATION_SIGNING_KEY</code> and the matching public key.
 <strong>Publish the public key</strong> — it is what lets an auditor verify independently.</p>
-<p>Both degrade rather than fail when unset: records are still written, a warning is
-logged, attestations are unsigned and the chain is unkeyed. Nothing silently pretends
-to be protected.</p>
+<p><code>LEDGER_HMAC_KEY</code> and a governance signing key (section 7) are <strong>required</strong>: the
+application refuses to start without them, and refuses the published development
+values from <code>docker-compose*.yml</code>, in production (<code>core/startup_checks.py</code>; see
+<a href="#10-environments-development-features-and-the-production-lock">Environments</a>). Without
+<code>ATTESTATION_SIGNING_KEY</code>, attestations are recorded but unsigned and a warning is
+logged.</p>
 <h3 id="key-handling">Key handling</h3>
 <div class="table-wrap"><table>
 <thead>
@@ -140,23 +151,36 @@ to be protected.</p>
 </tr>
 <tr>
 <td>Lose</td>
-<td>Existing chain records can no longer be verified. Attestations signed with a lost private key still verify, because verification needs only the public key</td>
+<td>Existing chain records can no longer be verified. Attestations signed with a lost private key still verify, as long as its public key stays listed in <code>ATTESTATION_TRUSTED_PUBLIC_KEYS</code></td>
+</tr>
+<tr>
+<td>Trust</td>
+<td>Signatures are verified only against keys this installation trusts: its current key and those listed as retired. The <code>public_key</code> stored on each row is informational -- whoever can write a row can write their own key beside their own signature</td>
 </tr>
 </tbody>
 </table></div>
 <hr />
 <h2 id="4-verifying">4. Verifying</h2>
-<pre><code class="language-bash"># Audit log (admin)
+<pre><code class="language-bash"># Audit log (admin): the whole chain, and every signed checkpoint
 curl -s -b cookies.txt localhost:8080/api/audit-log/verify | python3 -m json.tool
+
+# The same, from outside the application -- a scheduled job or an auditor's machine,
+# with a read-only database login, LEDGER_HMAC_KEY and the trusted public keys
+python scripts/audit_integrity.py verify --anchors /path/to/audit-anchors.jsonl
 
 # Attestation ledger (viewer)
 curl -s -b cookies.txt \
   localhost:8080/api/compliance/attestations/verify | python3 -m json.tool
 </code></pre>
 <p>Intact:</p>
-<pre><code class="language-json">{ &quot;valid&quot;: true, &quot;checked&quot;: 80, &quot;head_hash&quot;: &quot;64c99bc6…&quot;,
-  &quot;records_total&quot;: 620, &quot;records_chained&quot;: 80, &quot;records_unchained&quot;: 540 }
+<pre><code class="language-json">{ &quot;valid&quot;: true, &quot;checked&quot;: 80, &quot;head_id&quot;: 620, &quot;head_hash&quot;: &quot;64c99bc6…&quot;,
+  &quot;records_total&quot;: 620, &quot;records_chained&quot;: 80, &quot;unchained_after_chain_start&quot;: 0,
+  &quot;checkpoints_checked&quot;: 12, &quot;checkpoints_external&quot;: 6,
+  &quot;forged_checkpoints&quot;: [], &quot;checkpoint_problems&quot;: [] }
 </code></pre>
+<p>The whole chain is walked, newest records included. (Until December 2026 the
+endpoint stopped after the <em>oldest</em> 5000 records, so recent tampering on a busy
+installation was never examined.)</p>
 <p>Broken:</p>
 <pre><code class="language-json">{ &quot;valid&quot;: false,
   &quot;checked&quot;: 2,
@@ -165,10 +189,18 @@ curl -s -b cookies.txt \
   &quot;expected_prev_hash&quot;: &quot;64c99bc6…&quot;,
   &quot;found_prev_hash&quot;: &quot;3060d418…&quot; }
 </code></pre>
-<p>Two failure modes are distinguished:</p>
+<p>The failure modes are distinguished:</p>
 <ul>
 <li><strong>&quot;record contents do not match its stored hash&quot;</strong> — that record was modified.</li>
 <li><strong>&quot;chain is discontinuous&quot;</strong> — a record was deleted, inserted or reordered.</li>
+<li><strong>&quot;the oldest record does not follow the genesis or any signed checkpoint&quot;</strong> —
+records were deleted from the start.</li>
+<li><strong><code>checkpoint_problems</code></strong> — a checkpoint's head record is gone (records deleted
+from the end), has a different hash (history rebuilt, which needs
+<code>LEDGER_HMAC_KEY</code>), or a different number of records leads up to it.</li>
+<li><strong><code>forged_checkpoints</code></strong> — a checkpoint whose signature does not verify.</li>
+<li><strong><code>unchained_after_chain_start</code></strong> — rows without a hash after the chain began:
+inserted by hand, or had their hash stripped to hide them from the walk.</li>
 </ul>
 <p><code>broken_at</code> is the first record that fails. Everything before it is intact; everything
 after is unverifiable, because the chain no longer has a trustworthy anchor.</p>
@@ -191,26 +223,159 @@ which implies key compromise.</li>
 </ol>
 <hr />
 <h2 id="6-limits-stated-plainly">6. Limits, stated plainly</h2>
-<p><strong>This is detection, not prevention.</strong> A database write can still alter a row; it
-cannot do so invisibly. For prevention, combine with:</p>
-<pre><code class="language-sql">REVOKE UPDATE, DELETE ON audit_log FROM diffplane;
-</code></pre>
-<p>and ship records to append-only (WORM) storage.</p>
+<p><strong>The chain is detection; the database role is prevention.</strong> The application now
+connects as a role that may only <code>SELECT</code> and <code>INSERT</code> on the governance tables, and
+a trigger owned by the schema owner refuses <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> on
+them (section 8). A database superuser can still disable that trigger. What they
+cannot do without the signing key is make the result verify against a checkpoint
+exported before the change.</p>
 <p>Specific limits:</p>
 <ul>
-<li>An attacker holding both the database <strong>and</strong> <code>LEDGER_HMAC_KEY</code> can rewrite history
-consistently. Key separation is the whole control.</li>
-<li>Verification is a point-in-time check. Nothing runs it automatically; schedule it.</li>
-<li>Chain appends are serialised with a Postgres advisory lock. On a non-Postgres
-database the lock is skipped with a debug log, and concurrent writers could fork the
-chain.</li>
-<li>Verification walks records in order and is <code>O(n)</code>. The audit endpoint takes a <code>limit</code>
-(default 5000) for that reason.</li>
-<li>Rows predating the chain cannot be retrospectively bound to it. They are counted, not
-covered.</li>
+<li>An attacker holding the database <strong>and</strong> <code>LEDGER_HMAC_KEY</code> can rebuild a
+consistent chain. Checkpoints signed before the rewrite and exported outside the
+database contradict it, so <strong>export checkpoints</strong> (<code>AUDIT_ANCHOR_FILE</code>,
+<code>AUDIT_ANCHOR_URL</code>) to storage the database's administrators cannot rewrite.
+Checkpoints kept only in the database can be deleted along with the records; the
+verify response warns when no external checkpoint was checked.</li>
+<li>Records written after the newest exported checkpoint are protected by the chain
+and the database role only. The interval (<code>AUDIT_CHECKPOINT_INTERVAL_SECONDS</code>,
+default one hour) bounds that window.</li>
+<li>Verification is a point-in-time check: schedule <code>scripts/audit_integrity.py verify</code> and alert on a non-zero exit.</li>
+<li>Chain appends are serialised with a Postgres advisory lock.</li>
+<li>Rows predating the chain cannot be bound to it. They are counted, not covered.</li>
+<li><strong>Pruning old records</strong> breaks the chain at its start unless a signed checkpoint
+vouches for the new first record: write a checkpoint, then (as the schema owner,
+in a maintenance window) delete only records up to and including its head.</li>
 </ul>
-<hr />
-<h2 id="7-implementation">7. Implementation</h2>
+<h2 id="7-governance-signatures-approvals-deployment-orders-checkpoints">7. Governance signatures: approvals, deployment orders, checkpoints</h2>
+<p>The audit log records what happened. Some rows <em>cause</em> things to happen: an
+approval decision counts toward four-eyes, and a <code>pending</code> row in <code>deployments</code> is
+work the worker will run. Before, anyone who could write to the database could
+insert two approvals and a deployment and the system would act on them.</p>
+<p>These rows are now signed with the <strong>governance key</strong> (<code>core/signer.py</code>) and acted
+on only when the signature verifies against a <em>trusted</em> key:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Record</th>
+<th>Signed fields</th>
+<th>Checked by</th>
+<th>When it fails</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Approval decision (<code>change_approvals</code>)</td>
+<td>change, approver, role, decision, commit, target, <strong>subject hash</strong>, time</td>
+<td><code>services.approvals.load_decisions</code> -- all counting, deploy checks, the UI</td>
+<td>The decision does not count</td>
+</tr>
+<tr>
+<td>Deployment order (<code>deployments</code>)</td>
+<td>deployment and change ids, environment, executor and its settings, playbook, inventory, variables, node, commit, subject hash, who triggered it</td>
+<td>the worker, before running anything (<code>services.deployment.deployment_refusal</code>)</td>
+<td>The deployment fails, recorded in the audit log</td>
+</tr>
+<tr>
+<td>Audit checkpoint</td>
+<td>head id, head hash, record count, time</td>
+<td><code>services.audit_integrity.verify</code></td>
+<td>Reported as forged</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <strong>subject hash</strong> binds an approval to what was reviewed: the repository,
+environment and targets, the commit and source project, and -- for changes without
+deploy settings -- the declared run (<code>payload.deploy</code>). Changing any of them leaves
+earlier approvals behind. The worker also re-checks, for every deployment except a
+rollback, that the change is still approved on the same subject; <code>changes.status</code>
+alone is never enough.</p>
+<p>Decisions are <strong>append-only</strong>. Changing your mind adds a row; each person's newest
+row per target is the one in force. History is never rewritten.</p>
+<p><strong>Backends.</strong> <code>SIGNER_BACKEND=local</code> signs with <code>GOVERNANCE_SIGNING_KEY</code> (falling
+back to <code>ATTESTATION_SIGNING_KEY</code>), which sits in the application's environment:
+someone with that environment <em>and</em> the database could still forge.
+<code>SIGNER_BACKEND=vault-transit</code> keeps the private key in Vault's transit engine; the
+application can ask for signatures (and Vault audits each request) but can never
+read the key. Use it in production.</p>
+<pre><code class="language-bash"># Vault: an ed25519 transit key and a token that may only sign and read the public key
+vault secrets enable transit
+vault write -f transit/keys/diffplane-governance type=ed25519
+vault policy write diffplane-signer - &lt;&lt;'HCL'
+path &quot;transit/sign/diffplane-governance&quot; { capabilities = [&quot;update&quot;] }
+path &quot;transit/keys/diffplane-governance&quot; { capabilities = [&quot;read&quot;] }
+HCL
+vault token create -policy=diffplane-signer -period=768h
+</code></pre>
+<p><strong>Rotation.</strong> Put the old public key in <code>GOVERNANCE_TRUSTED_PUBLIC_KEYS</code> before
+switching keys, or existing approvals and queued deployments stop verifying.</p>
+<p><strong>Upgrading.</strong> Approvals recorded before signing have no signature and do not count
+in production: changes awaiting deployment need re-approval. (Outside production
+unsigned decisions count -- section 10 -- but a decision about a different subject
+never does.)</p>
+<h2 id="8-database-roles-and-append-only-tables">8. Database roles and append-only tables</h2>
+<p>Migration <code>0018_append_only</code> makes these tables append-only:</p>
+<p><code>audit_log</code>, <code>audit_checkpoints</code>, <code>change_approvals</code>, <code>compliance_attestations</code>,
+<code>release_notes_documents</code>, <code>release_notes_signatures</code>.</p>
+<p>A trigger refuses <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> on each, for every role. It only
+protects anything if the application cannot disable it, which means the
+application must not own the tables:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Used by</th>
+<th>Can</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Schema owner (<code>MIGRATION_DATABASE_URL</code>)</td>
+<td><code>migrate.py</code> only</td>
+<td>Everything on its tables, including disabling the triggers</td>
+</tr>
+<tr>
+<td>Application (<code>DATABASE_URL</code>, default name <code>diffplane_app</code>)</td>
+<td>the app and workers</td>
+<td>Read and write ordinary tables; only <code>SELECT</code>/<code>INSERT</code> on the governance tables; cannot create tables or alter triggers</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>migrate.py</code> applies the grants after every upgrade (or alone:
+<code>python migrate.py --grants</code>), and with <code>DIFFPLANE_APP_DB_PASSWORD</code> set creates the
+application role. In Helm, put <code>MIGRATION_DATABASE_URL</code> in
+<code>migrations.existingSecret</code>, which only the migration Job reads.</p>
+<p>Neither role should be a Postgres superuser in production. The <code>docker-compose</code>
+stacks use the image's superuser as the owner, which is fine on a laptop and nowhere
+else.</p>
+<p>What this gives, against each kind of person:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Who</th>
+<th>Can they forge an approval or rewrite history?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A user of the UI or API, any role</td>
+<td>No: decisions are appended and signed by the server; self-approval, single approval and deploy-time changes are refused</td>
+</tr>
+<tr>
+<td>Someone with the application's database login</td>
+<td>No: they can insert rows, but unsigned approvals do not count, unsigned orders do not run, and existing records cannot be changed</td>
+</tr>
+<tr>
+<td>A database administrator (owner or superuser)</td>
+<td>They can disable triggers and delete or rewrite rows. Forged approvals and orders still do not verify, and deletions and rewrites contradict exported checkpoints</td>
+</tr>
+<tr>
+<td>Someone with the database <strong>and</strong> the signing key</td>
+<td>With <code>SIGNER_BACKEND=local</code>, yes, apart from what exported checkpoints contradict. With <code>vault-transit</code> there is no key to take</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="9-implementation">9. Implementation</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -222,6 +387,34 @@ covered.</li>
 <tr>
 <td><code>core/ledger.py</code></td>
 <td>canonical form, chain hashing, verification, Ed25519 sign/verify</td>
+</tr>
+<tr>
+<td><code>core/signer.py</code></td>
+<td>governance signatures: local key or Vault transit, trusted keys</td>
+</tr>
+<tr>
+<td><code>services/approvals.py</code></td>
+<td>subject hash, signed append-only decisions, <code>load_decisions</code></td>
+</tr>
+<tr>
+<td><code>services/deploy_orders.py</code></td>
+<td>signed deployment orders</td>
+</tr>
+<tr>
+<td><code>services/audit_integrity.py</code></td>
+<td>full-chain verification, signed and exported checkpoints</td>
+</tr>
+<tr>
+<td><code>alembic/versions/0018_append_only_governance.py</code></td>
+<td>append-only triggers, new columns</td>
+</tr>
+<tr>
+<td><code>migrate.py</code></td>
+<td>owner/application role split and grants</td>
+</tr>
+<tr>
+<td><code>scripts/audit_integrity.py</code></td>
+<td>checkpoint and verify from outside the app</td>
 </tr>
 <tr>
 <td><code>audit_log.py</code></td>
@@ -247,11 +440,70 @@ covered.</li>
 <td><code>tests/unit/test_ledger.py</code></td>
 <td>modified, deleted, reordered and forged records; wrong-key signatures</td>
 </tr>
+<tr>
+<td><code>tests/unit/test_tamper_resistance.py</code></td>
+<td>inserted, edited and replayed approvals and deployment orders</td>
+</tr>
 </tbody>
 </table></div>
 <p>The tests are deliberately weighted toward the negative cases. An implementation only
 ever exercised on untampered data proves nothing.</p>
 <hr />
+<h2 id="10-environments-development-features-and-the-production-lock">10. Environments: development features and the production lock</h2>
+<p><code>DIFFPLANE_ENV=PROD</code> (or <code>PRODUCTION</code>, any case) turns development features off.
+<strong>Any other value, or none, is development mode</strong> -- so every production
+installation must set <code>PROD</code>. The Helm chart does by default; the compose files set
+<code>DEV</code>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>PROD</code></th>
+<th>anything else, or unset</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unsigned approval decisions</td>
+<td>never count</td>
+<td>count (a decision about a different subject still never does)</td>
+</tr>
+<tr>
+<td>Unsigned deployment orders (e.g. rows written by tests)</td>
+<td>refused by the worker</td>
+<td>run</td>
+</tr>
+<tr>
+<td><code>REQUIRE_GOVERNANCE_SIGNATURES</code></td>
+<td>always on; <code>false</code> stops the process</td>
+<td>off by default; <code>true</code> turns it on</td>
+</tr>
+<tr>
+<td>Published dev secrets, demo passwords, no signing key</td>
+<td>the process stops</td>
+<td>allowed, with warnings</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>--</td>
+<td>a <strong>DEVELOPMENT MODE!</strong> banner on every page, linking to <code>/static/development-mode.html</code>, which lists what is switched off; <code>/api/health</code> reports the environment</td>
+</tr>
+</tbody>
+</table></div>
+<p>Signing itself does not change: with a key configured, everything is still signed
+in every environment.</p>
+<p><strong>The production lock.</strong> Every start (web app and standalone worker) records its
+environment in <code>installation_environments</code> -- append-only, like the audit log -- and
+writes a <code>system.environment</code> audit record when it changes. Once a database has run
+as production, the application refuses to start against it with any other value:</p>
+<pre><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=dev.
+</code></pre>
+<p>So the cheap attack -- restart a production installation without <code>PROD</code> for a
+minute, queue an unsigned deployment, switch back -- does not work, and neither does
+forgetting the variable on a later upgrade. A development database may be promoted to
+<code>PROD</code>; its unsigned records then stop counting and stop running. The lock only
+protects a database that has run as <code>PROD</code> once, so set it from the first start.</p>
+<p>The setting replaces <code>DIFFPLANE_ALLOW_INSECURE_DEV_DEFAULTS</code>, which is no longer read.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="audit-log.html">AUDIT_LOG.md</a> — audit schema, actions and querying</li>
@@ -263,9 +515,11 @@ ever exercised on untampered data proves nothing.</p>
 </main>
 
 <footer class="site"><div class="inner">
-  Diffplane is free software, released under the GNU GPL v3.0 or later. &middot;
-  <a href="https://github.com/diffplane/diffplane">Source</a> &middot;
-  <a href="https://github.com/diffplane/website">Edit this site</a>
+  <img class="logo-light" src="../assets/img/favicon.svg" alt="">
+  <span>Diffplane is free software, released under the GNU GPL v3.0 or later.</span>
+  <span style="margin-left:auto"><a href="https://github.com/diffplane/diffplane">Source</a> &middot;
+  <a href="../docs/">Docs</a> &middot; <a href="../security.html">Security</a> &middot;
+  <a href="https://github.com/diffplane/website">Edit this site</a></span>
 </div></footer>
 </body>
 </html>
