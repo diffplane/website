@@ -126,6 +126,45 @@
 
       <div class="feature flip">
         <div class="copy">
+          <span class="eyebrow">Cost as a policy input</span>
+          <h3>Know what a change costs before it's approved</h3>
+          <p>The <code>c3x</code> plugin prices each OpenTofu plan with <a href="https://github.com/c3xdev/c3x">c3x</a>
+            (open source, no API key): the monthly cost now, after, and resource by resource. OPA reads it like any other input.
+            A rise above the threshold needs a third approver and adds risk.</p>
+          <ul class="checks">
+            <li>Thresholds per OpenTofu workspace, changed at runtime: one admin proposes, another approves</li>
+            <li>No estimate means "cost unavailable", never a reassuring zero</li>
+          </ul>
+        </div>
+        <div class="shot">
+          <video autoplay muted loop playsinline poster="assets/media/cost.jpg" aria-label="A change priced at 584 dollars a month more needs a third approver; the cost rules per workspace">
+            <source src="assets/media/cost.webm" type="video/webm"><source src="assets/media/cost.mp4" type="video/mp4">
+          </video>
+        </div>
+      </div>
+
+      <div class="feature">
+        <div class="copy">
+          <span class="eyebrow">Drift, every hour</span>
+          <h3>Find what changed outside OpenTofu</h3>
+          <p>The <code>tfdriftcheck</code> plugin checks every applied workspace each hour with
+            <code>tofu plan -refresh-only -detailed-exitcode</code>. An inventory also finds cloud resources that no state manages.
+            New drift opens a change, is audited and notified, and adds risk to every change of that workspace until it's resolved
+            or two people accept it.</p>
+          <ul class="checks">
+            <li>Plans the commit that was approved and applied, and never applies anything</li>
+            <li>A failed check is an error, never "in sync"</li>
+          </ul>
+        </div>
+        <div class="shot">
+          <video autoplay muted loop playsinline poster="assets/media/drift.jpg" aria-label="The hourly drift check finds a tag changed by hand and an unmanaged instance; the drift change and the +25 risk on the workspace's changes">
+            <source src="assets/media/drift.webm" type="video/webm"><source src="assets/media/drift.mp4" type="video/mp4">
+          </video>
+        </div>
+      </div>
+
+      <div class="feature flip">
+        <div class="copy">
           <span class="eyebrow">Policy as code</span>
           <h3>Rego decides, and you can see how</h3>
           <p>Deployment windows, risk and the number of approvers live in Rego, reviewed in version control and mounted read-only.
@@ -289,6 +328,8 @@ curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
         <tr><td><code>tfstate_parser</code></td><td>Ingest, browse and compare OpenTofu state files.</td></tr>
         <tr><td><code>ansible_receptor</code>, <code>ansible_facts</code></td><td>Run playbooks across a Receptor mesh, and record host facts before and after each deployment.</td></tr>
         <tr><td><code>argocd</code>, <code>fluxcd</code></td><td>GitOps sync, status and rollback.</td></tr>
+        <tr><td><code>c3x</code></td><td>Price each OpenTofu plan with c3x. The monthly cost is a policy input, and thresholds per workspace are changed four-eyes.</td></tr>
+        <tr><td><code>tfdriftcheck</code></td><td>Check every OpenTofu workspace hourly for drift and for resources outside every state. Drift opens a change and adds risk until it's resolved or accepted.</td></tr>
         <tr><td><code>security_scan</code></td><td>Read Trivy, Snyk, Semgrep, Grype, Gitleaks and other scanner results, checked against CISA KEV and EPSS.</td></tr>
         <tr><td><code>secrets_manager</code></td><td>AWS Secrets Manager and Vault integration.</td></tr>
         <tr><td><code>soc2</code></td><td>Registers SOC 2 controls with the compliance core.</td></tr>

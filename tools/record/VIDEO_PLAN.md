@@ -53,10 +53,12 @@ point, the scripts are what is current.
 | `receptor-node` | HELP_RECEPTOR_NODES.md | terminal | Registering a Receptor node and issuing its install bundle: only the certificate serial and fingerprint are kept, and the issue is audited |
 | `dev-mode` | HELP_DEVELOPMENT_MODE.md | UI | The development banner on every page, and the page explaining what development mode allows |
 | `facts` | (Ansible Facts Viz) | UI | Host facts before and after a GitLab CI deployment |
+| `cost` | HELP_COST.md, website | UI | A change priced at 584 dollars a month more needs a third approver; the cost rules per workspace |
+| `drift` | HELP_DRIFT.md, website | UI | The hourly drift check finds a tag changed by hand and an unmanaged instance; the drift change and the +25 risk on the workspace's changes |
 | `helm-install` | HELP_INSTALL_HELM.md | terminal | **Not recorded**: needs a Kubernetes cluster and a published, signed chart |
 
 The home page clips (`approval`, `hero`, `security`, `plan`, `tfstate`, `policy`) are
-re-recorded with the rest; `approval` now shows "1 of 2" because `seed.py` attaches a
+re-recorded with the rest (`cost` and `drift` too: they need the data noted above their clips in `record.js`, a priced change and a drifted workspace); `approval` now shows "1 of 2" because `seed.py` attaches a
 clean scan to `CHG-1042`.
 
 ### dev-mode
