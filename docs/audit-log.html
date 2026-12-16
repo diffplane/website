@@ -42,6 +42,8 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-drift.html">Help: Drift</a>
+<a class="side-item" href="help-cost.html">Help: What a change costs</a>
 <p class="side-section">Governance &amp; compliance</p>
 <a class="side-item" href="compliance-and-policies.html">Compliance &amp; Policy Management Guide</a>
 <a class="side-item" href="opa-integration.html">OPA Policy Engine Integration</a>
@@ -84,6 +86,7 @@
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
 <a class="side-item" href="c3x.html">Cost (c3x): cost as a policy input</a>
+<a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -326,6 +329,54 @@ audit_logger.log_success(
     }
 )
 </code></pre>
+<h3 id="plugin-events-cost-and-drift">Plugin events: cost and drift</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Plugin</th>
+<th>Recorded when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cost.estimate</code></td>
+<td><code>c3x</code></td>
+<td>A change's plan is priced, with the result and the cost rule that applied</td>
+</tr>
+<tr>
+<td><code>cost.policy.propose</code></td>
+<td><code>c3x</code></td>
+<td>An admin proposes a cost rule for a workspace or the global one</td>
+</tr>
+<tr>
+<td><code>cost.policy.decide</code></td>
+<td><code>c3x</code></td>
+<td>A second admin approves or rejects it (signed)</td>
+</tr>
+<tr>
+<td><code>drift.check</code></td>
+<td><code>tfdriftcheck</code></td>
+<td>Every drift check, with its status (<code>in_sync</code>, <code>drift</code>, <code>error</code>) and counts</td>
+</tr>
+<tr>
+<td><code>drift.detected</code></td>
+<td><code>tfdriftcheck</code></td>
+<td>New drift: the drift change is opened</td>
+</tr>
+<tr>
+<td><code>drift.resolved</code></td>
+<td><code>tfdriftcheck</code></td>
+<td>A drifted workspace is in sync again</td>
+</tr>
+<tr>
+<td><code>drift.target</code></td>
+<td><code>tfdriftcheck</code></td>
+<td>An admin adds a workspace, turns one off or on, or changes its inventory or ignore list</td>
+</tr>
+</tbody>
+</table></div>
+<p>See <a href="c3x.html">Cost (c3x)</a> and <a href="drift-check.html">Drift check</a>.</p>
 <h2 id="integration-patterns">Integration Patterns</h2>
 <h3 id="automatic-logging-with-middleware">Automatic Logging with Middleware</h3>
 <pre><code class="language-python">from audit_log import AuditMiddleware, AuditLogger

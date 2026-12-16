@@ -42,6 +42,8 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-drift.html">Help: Drift</a>
+<a class="side-item" href="help-cost.html">Help: What a change costs</a>
 <p class="side-section">Governance &amp; compliance</p>
 <a class="side-item" href="compliance-and-policies.html">Compliance &amp; Policy Management Guide</a>
 <a class="side-item" href="opa-integration.html">OPA Policy Engine Integration</a>
@@ -84,6 +86,7 @@
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
 <a class="side-item active" aria-current="page" href="c3x.html">Cost (c3x): cost as a policy input</a>
+<a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -98,6 +101,7 @@ security result does.</p>
   <source src="assets/docs/images/videos/cost-c3x.mp4" type="video/mp4">
 </video>
 <p><em>A change priced above the threshold, a workspace rule proposed by one admin and approved by another, and a change under that rule (DEV stack).</em></p>
+<p>For reviewers and admins, the short task guide is <a href="help-cost.html">Help: What a change costs</a>.</p>
 <h2 id="how-it-works">How it works</h2>
 <ol>
 <li>
@@ -250,7 +254,7 @@ used when no rule is approved are in <code>policies/cost.rego</code>.</p>
 <p>In Helm, <code>C3X_CURRENCY</code> and <code>C3X_PRICING_ENDPOINT</code> are in <code>config:</code>; a pricing token
 goes in the Secret.</p>
 <h2 id="health">Health</h2>
-<p><code>GET /api/plugins/c3x/health</code> reports the plugin <strong>unhealthy</strong> when the executor has
+<p><code>GET /api/plugins/{plugin_name}/health</code> (here <code>c3x</code>) reports the plugin <strong>unhealthy</strong> when the executor has
 no <code>c3x</code> binary (the executor's <code>/healthz</code> reports its version) or cannot be reached.
 Changes still flow; policies see <code>cost.available = false</code>. If the pricing API cannot
 be reached, the estimate fails with the reason and the cost is unavailable.</p>

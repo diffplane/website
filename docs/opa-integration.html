@@ -42,6 +42,8 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-drift.html">Help: Drift</a>
+<a class="side-item" href="help-cost.html">Help: What a change costs</a>
 <p class="side-section">Governance &amp; compliance</p>
 <a class="side-item" href="compliance-and-policies.html">Compliance &amp; Policy Management Guide</a>
 <a class="side-item active" aria-current="page" href="opa-integration.html">OPA Policy Engine Integration</a>
@@ -84,6 +86,7 @@
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
 <a class="side-item" href="c3x.html">Cost (c3x): cost as a policy input</a>
+<a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -186,7 +189,8 @@ curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:81
 <li>Environment (prod=30, staging=15, dev=5)</li>
 <li>Destructive changes (20 points per resource)</li>
 <li>Replacements (15 points per resource)</li>
-<li>Drift detection (25 points)</li>
+<li>Drift detection (25 points; set by the <code>tfdriftcheck</code> plugin)</li>
+<li>Cost (set by the <code>c3x</code> plugin, see <code>policies/cost.rego</code>)</li>
 <li>Database resources (20 points)</li>
 <li>Network/security resources (15 points)</li>
 </ul>
@@ -233,6 +237,31 @@ curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:81
 #   }
 # }
 </code></pre>
+<h3 id="inputs-from-plugins">Inputs from plugins</h3>
+<p>Plugins add facts to <code>input.change</code> before every decision:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Plugin</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>input.change.cost</code> (<code>available</code>, <code>diff_monthly</code>, <code>currency</code>, <code>policy</code> with the cost rule in force)</td>
+<td><code>c3x</code></td>
+<td><code>policies/cost.rego</code>: a third approver above the rule's threshold, and cost risk. See <a href="c3x.html">Cost (c3x)</a></td>
+</tr>
+<tr>
+<td><code>input.change.drift_detected</code>, <code>input.change.drift</code> (<code>unresolved</code>, <code>targets</code>, <code>is_drift_change</code>)</td>
+<td><code>tfdriftcheck</code></td>
+<td><code>policies/risk_assessment.rego</code>: +25 risk and a recommendation naming the drift change. See <a href="drift-check.html">Drift check</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>A plugin that is not loaded adds nothing: <code>cost</code> is then absent (treated as cost
+unavailable) and <code>drift_detected</code> is false.</p>
 <h3 id="deployment-window-policy">Deployment Window Policy</h3>
 <p>Location: <code>policies/deployment_window.rego</code></p>
 <p><strong>Rules:</strong></p>

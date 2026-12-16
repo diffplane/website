@@ -42,6 +42,8 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-drift.html">Help: Drift</a>
+<a class="side-item" href="help-cost.html">Help: What a change costs</a>
 <p class="side-section">Governance &amp; compliance</p>
 <a class="side-item" href="compliance-and-policies.html">Compliance &amp; Policy Management Guide</a>
 <a class="side-item" href="opa-integration.html">OPA Policy Engine Integration</a>
@@ -84,6 +86,7 @@
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
 <a class="side-item" href="c3x.html">Cost (c3x): cost as a policy input</a>
+<a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -258,6 +261,11 @@ python -c &quot;import sys, services.deployment; print('main' in sys.modules)&qu
 <td>integration</td>
 </tr>
 <tr>
+<td>Scheduled drift detection (hourly; out-of-state resources)</td>
+<td><code>plugins/tfdriftcheck/</code></td>
+<td>integration</td>
+</tr>
+<tr>
 <td>Secrets management (Vault/AWS/Azure/GCP)</td>
 <td><code>plugins/secrets_manager/</code></td>
 <td>integration</td>
@@ -386,6 +394,11 @@ under <code>disabled</code>. Discovery failures are reported at <code>ERROR</cod
 <td><code>tfstate_parser</code></td>
 <td><code>/api/plugins/tfstate_parser</code></td>
 <td><code>terraform_states</code>, <code>terraform_state_resources</code></td>
+</tr>
+<tr>
+<td><code>tfdriftcheck</code></td>
+<td><code>/api/plugins/tfdriftcheck</code></td>
+<td><code>drift_targets</code>, <code>drift_checks</code> (append-only)</td>
 </tr>
 </tbody>
 </table></div>
@@ -527,7 +540,8 @@ that enumerate tables, and any backup or retention policy, need to account for t
 </table></div>
 <h3 id="not-started">Not started</h3>
 <p>Multi-tenancy · fine-grained/resource-level RBAC · OpenTelemetry tracing · <code>/metrics</code> ·
-scheduled drift detection · signed evidence bundles · policy dry-run against history.
+signed evidence bundles · policy dry-run against history. (Scheduled drift detection:
+<a href="drift-check.html">tfdriftcheck</a>; Pulumi drift is not covered yet.)
 (Change <em>status</em> history is now partly covered: approval decisions are append-only.)</p>
 <hr />
 <h2 id="7-verifying-this-document">7. Verifying this document</h2>

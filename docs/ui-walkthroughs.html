@@ -42,6 +42,8 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-drift.html">Help: Drift</a>
+<a class="side-item" href="help-cost.html">Help: What a change costs</a>
 <p class="side-section">Governance &amp; compliance</p>
 <a class="side-item" href="compliance-and-policies.html">Compliance &amp; Policy Management Guide</a>
 <a class="side-item" href="opa-integration.html">OPA Policy Engine Integration</a>
@@ -84,6 +86,7 @@
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
 <a class="side-item" href="c3x.html">Cost (c3x): cost as a policy input</a>
+<a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item active" aria-current="page" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -112,6 +115,7 @@ are recorded as <code>admin</code> unless noted.</p>
 <a href="#compliance-release-templates">Release templates</a> · <a href="#security-keys-and-signed-release-notes">Signed releases</a> ·
 <a href="#gitlab-users">GitLab users</a> · <a href="#audit-log-integrity">Audit log</a> · <a href="#notifications">Notifications</a></li>
 <li><a href="#monthly-cost-c3x">Monthly cost (c3x)</a></li>
+<li><a href="#drift-check">Drift check</a></li>
 </ul>
 <hr />
 <h2 id="ansible-executor">Ansible executor</h2>
@@ -290,6 +294,16 @@ admin approves, and the rule is in force at once. Reference: <a href="c3x.html">
 Recorded as <code>admin</code>, then <code>admin2</code> for the approval.</p>
 <video controls muted playsinline preload="metadata" width="100%">
   <source src="assets/docs/images/videos/cost-c3x.mp4" type="video/mp4">
+</video>
+<hr />
+<h2 id="drift-check">Drift check</h2>
+<p>Every hour each OpenTofu workspace is checked: <code>tofu plan -refresh-only -detailed-exitcode</code>, and an inventory of cloud resources no state manages. Drift opens a
+<code>drift</code> change and adds +25 risk to every change of that workspace until a check finds
+it in sync again or the drift change is approved. The dashboard's <strong>Drift</strong> card filters
+them; the <strong>Drift</strong> page (Infrastructure) lists every workspace, its checks, and what the
+inventory lists and ignores. Reference: <a href="drift-check.html">Drift check</a>.</p>
+<video controls muted playsinline preload="metadata" width="100%">
+  <source src="assets/docs/images/videos/drift-check.mp4" type="video/mp4">
 </video>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/UI_WALKTHROUGHS.md">docs/UI_WALKTHROUGHS.md</a></p>
