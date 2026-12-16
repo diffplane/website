@@ -126,9 +126,9 @@
 
       <div class="feature flip">
         <div class="copy">
-          <span class="eyebrow">Cost as a policy input</span>
+          <span class="eyebrow">Tofu Cost Estimation</span>
           <h3>Know what a change costs before it's approved</h3>
-          <p>The <code>c3x</code> plugin prices each OpenTofu plan with <a href="https://github.com/c3xdev/c3x">c3x</a>
+          <p>The <code>c3x</code> plugin prices each OpenTofu plan with <a href="https://c3x.dev">c3x</a>
             (open source, no API key): the monthly cost now, after, and resource by resource. OPA reads it like any other input.
             A rise above the threshold needs a third approver and adds risk.</p>
           <ul class="checks">
@@ -328,7 +328,7 @@ curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
         <tr><td><code>tfstate_parser</code></td><td>Ingest, browse and compare OpenTofu state files.</td></tr>
         <tr><td><code>ansible_receptor</code>, <code>ansible_facts</code></td><td>Run playbooks across a Receptor mesh, and record host facts before and after each deployment.</td></tr>
         <tr><td><code>argocd</code>, <code>fluxcd</code></td><td>GitOps sync, status and rollback.</td></tr>
-        <tr><td><code>c3x</code></td><td>Price each OpenTofu plan with c3x. The monthly cost is a policy input, and thresholds per workspace are changed four-eyes.</td></tr>
+        <tr><td><code>c3x</code></td><td>Tofu Cost Estimation: price each OpenTofu plan with <a href="https://c3x.dev">c3x</a>. The monthly cost is a policy input, and thresholds per workspace are changed four-eyes.</td></tr>
         <tr><td><code>tfdriftcheck</code></td><td>Check every OpenTofu workspace hourly for drift and for resources outside every state. Drift opens a change and adds risk until it's resolved or accepted.</td></tr>
         <tr><td><code>security_scan</code></td><td>Read Trivy, Snyk, Semgrep, Grype, Gitleaks and other scanner results, checked against CISA KEV and EPSS.</td></tr>
         <tr><td><code>secrets_manager</code></td><td>AWS Secrets Manager and Vault integration.</td></tr>
