@@ -42,8 +42,8 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
-<a class="side-item" href="help-drift.html">Help: Drift</a>
-<a class="side-item" href="help-cost.html">Help: What a change costs</a>
+<p class="side-section">UI walkthroughs</p>
+<a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
 <a class="side-item" href="compliance-and-policies.html">Compliance &amp; Policy Management Guide</a>
 <a class="side-item" href="opa-integration.html">OPA Policy Engine Integration</a>
@@ -70,6 +70,8 @@
 <a class="side-item" href="plugin-apis.html">Plugin APIs</a>
 <a class="side-item" href="integration-smoke-tests-design.html">Diffplane Smoke &amp; Integration Tests</a>
 <p class="side-section">Plugins</p>
+<a class="side-item active" aria-current="page" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
+<a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
 <a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
@@ -84,10 +86,6 @@
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
-<p class="side-section">More</p>
-<a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
-<a class="side-item active" aria-current="page" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
-<a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Tofu Cost Estimation</p>
@@ -101,7 +99,79 @@ security result does.</p>
   <source src="assets/docs/images/videos/tofu-cost-estimation.mp4" type="video/mp4">
 </video>
 <p><em>A change priced above the threshold, a workspace rule proposed by one admin and approved by another, and a change under that rule (DEV stack).</em></p>
-<p>For reviewers and admins, the short task guide is <a href="help-cost.html">Help: What a change costs</a>.</p>
+<h2 id="in-the-ui">In the UI</h2>
+<h3 id="what-you-see">What you see</h3>
+<p>Open a change. Its <strong>Monthly cost</strong> section reads, for example:</p>
+<blockquote>
+<p><strong>Monthly cost</strong> +$584.01/mo · extra approver above $500.00/mo · global rule #3</p>
+</blockquote>
+<ul>
+<li><strong>+$584.01/mo</strong>: how much the monthly bill changes if this change is applied. Below it:
+the cost now and after, and the price of each resource the plan adds, changes or
+removes.</li>
+<li><strong>extra approver above ...</strong>: the threshold of the <strong>cost rule</strong> that decided, and
+which rule it is (the workspace's own, or the global one).</li>
+<li><strong>priced on an assumption</strong>: lines c3x could not price from the plan alone (for
+example usage-based costs). Treat the total as a lower bound.</li>
+<li><strong>cost unavailable</strong>: there is no estimate yet, or it failed. That is never &quot;$0&quot;:
+click <strong>Estimate cost</strong> (editors), or ask why in the message shown.</li>
+</ul>
+<p>A rise above the threshold needs <strong>three approvers instead of two</strong> and adds risk. Far
+above it (the rule's multiplier, 5× by default) adds more. It's advice, not a block:
+with the approvals, the change deploys.</p>
+<h3 id="changing-a-cost-rule">Changing a cost rule</h3>
+<p>Admins open <strong>Cost Rules</strong> (Governance). Each OpenTofu workspace can have its own rule;
+a change without one uses the global rule.</p>
+<ol>
+<li>Fill in <strong>Propose a rule</strong>: the workspace (empty for the global rule), the threshold
+per month, the &quot;far above&quot; multiplier, whether an unknown cost needs an extra
+approver, and why.</li>
+<li><strong>Another admin</strong> approves or rejects it under <strong>Waiting for a second admin</strong>. You
+cannot decide your own proposal.</li>
+<li>Once approved, it is in force at once, also for changes already in review: an
+approved change that now needs a third approver asks for it before it deploys.</li>
+</ol>
+<p>Every proposal and decision is kept, signed and audited; the <strong>History</strong> table lists
+them.</p>
+<h3 id="what-the-messages-mean">What the messages mean</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Monthly cost rises by 584.01 USD, above the 500 USD threshold</code></td>
+<td>A third approver is needed</td>
+</tr>
+<tr>
+<td><code>Monthly cost changes by 30.37 USD (threshold 500 USD)</code></td>
+<td>Within the rule: no extra approver</td>
+</tr>
+<tr>
+<td><code>Cost unavailable: ...</code></td>
+<td>No usable estimate. Whether that needs an extra approver is part of the rule</td>
+</tr>
+<tr>
+<td><code>..., and the cost rule requires an extra approver then</code></td>
+<td>This rule asks for an extra approver when the cost is unknown</td>
+</tr>
+<tr>
+<td><code>The cost rule could not be determined (...)</code></td>
+<td>A rule's decision failed its signature check. Every change it could cover needs an extra approver until an admin fixes it</td>
+</tr>
+<tr>
+<td><code>Four-eyes: another admin must decide a cost rule you proposed</code></td>
+<td>Ask a second admin</td>
+</tr>
+<tr>
+<td><code>No governance signer: cost rule decisions must be signed</code></td>
+<td>The server's signing service is unavailable. Tell an administrator</td>
+</tr>
+</tbody>
+</table></div>
 <h2 id="how-it-works">How it works</h2>
 <ol>
 <li>
