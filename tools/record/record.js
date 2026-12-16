@@ -167,6 +167,58 @@ async function terminal(R, name, opts = {}) {
 }
 
 const CLIPS = {
+  // Cost (c3x plugin): a change priced from its OpenTofu plan, above the threshold of its
+  // cost rule, so it needs a third approver; then the rules per workspace, changed
+  // four-eyes. Needs a change priced above $500/mo (CHG-COST-A) and approved rules.
+  async cost(R) {
+    const { page } = R;
+    await quietLogin(R, 'admin', 'adminpass');
+    const change = page.locator('.change-item:has-text("CHG-COST-A")').first();
+    if (!(await change.isVisible())) await R.click('summary:has-text("demo/payments-infra")', { after: 700 });
+    await R.click(change, { after: 1500 });
+    await page.locator('#change-details .cost-section').evaluate(el => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    await R.wait(1200);
+    await R.caption('c3x prices the OpenTofu plan: +$584 a month, now → after, resource by resource', 2600);
+    await R.moveTo('#change-details .cost-section .security-advice');
+    await R.caption('Above the $500 threshold: OPA asks for a third approver and adds risk', 2600);
+    await R.click('#change-details .cost-section summary:has-text("resource")', { after: 2200 });
+    await R.caption(null);
+    await R.click('#nav-costrules', { after: 1800 });
+    await R.caption('The threshold per OpenTofu workspace, changed at runtime: one admin proposes, another approves', 3200);
+    await R.moveTo('#costrules-in-force tr:has-text("payments")'); await R.wait(1800);
+    await R.scroll(600); await R.wait(2200);
+    await R.caption(null);
+  },
+
+  // Drift (tfdriftcheck plugin): found by the hourly check, counted on the dashboard,
+  // +25 risk on the workspace's changes, and the drift itself as a change to approve.
+  // Needs a drifted workspace (DRIFT-1-1) of demo/payments-infra staging.
+  async drift(R) {
+    const { page } = R;
+    await quietLogin(R, 'admin', 'adminpass');
+    await R.moveTo('#stat-card-drift');
+    await R.caption('Every hour each OpenTofu workspace is checked for drift; the dashboard counts it', 2400);
+    await R.click('#stat-card-drift', { after: 1200 });
+    const item = id => page.locator(`.change-item:has-text("${id}")`).first();
+    if (!(await item('DRIFT-1-1').isVisible())) await R.click('summary:has-text("demo/payments-infra")', { after: 700 });
+    await R.click(item('DRIFT-1-1'), { after: 1500 });
+    await page.locator('#change-drift').evaluate(el => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    await R.wait(1000);
+    await R.caption('A tag changed by hand, and an instance no state manages: the drift is a change to approve', 3400);
+    await R.caption(null);
+    await R.click(item('CHG-COST-B'), { after: 1500 });
+    await page.locator('#change-drift').evaluate(el => el.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    await R.wait(900);
+    await R.caption('Until it is resolved or accepted, every change of that workspace gets +25 risk', 2800);
+    await R.caption(null);
+    await R.click('#nav-drift', { after: 1800 });
+    await R.caption('tofu plan -refresh-only -detailed-exitcode, and an inventory of what no state manages', 2600);
+    await R.click('#drift-targets button:has-text("Details")', { after: 1600 });
+    await page.locator('#drift-detail-card').evaluate(el => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    await R.wait(2600);
+    await R.caption(null);
+  },
+
   // Four eyes: open a production change at 1 of 2, see why it scored, approve it, and
   // find the approval -- and the author's refused attempt -- in the audit log.
   async approval(R) {
