@@ -73,6 +73,7 @@ SECTIONS = [
         "docs/HELP_INSTALL_HELM.md",
         "docs/HELP_*.md",
     ]),
+    ("UI walkthroughs", ["docs/UI_WALKTHROUGHS.md"]),
     ("Governance & compliance", [
         "docs/COMPLIANCE_AND_POLICIES.md",
         "docs/OPA_INTEGRATION.md",
@@ -99,7 +100,11 @@ SECTIONS = [
         "docs/PLUGIN_APIS.md",
         "docs/integration_smoke_tests_design.md",
     ]),
-    ("Plugins", ["plugins/*/README.md"]),
+    ("Plugins", [
+        "docs/TOFU_COST_ESTIMATION.md",
+        "docs/DRIFT_CHECK.md",
+        "plugins/*/README.md",
+    ]),
     ("Examples", ["examples/*", "examples/*/README.md"]),
     ("Project", ["SECURITY.md", "CONTRIBUTING.md"]),
 ]
