@@ -83,6 +83,7 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
+<a class="side-item" href="c3x.html">Cost (c3x): cost as a policy input</a>
 <a class="side-item active" aria-current="page" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -110,6 +111,7 @@ are recorded as <code>admin</code> unless noted.</p>
 <a href="#opa-policies-and-deployment-windows">OPA policies</a> · <a href="#security-scan-and-mitigations">Security scan</a> ·
 <a href="#compliance-release-templates">Release templates</a> · <a href="#security-keys-and-signed-release-notes">Signed releases</a> ·
 <a href="#gitlab-users">GitLab users</a> · <a href="#audit-log-integrity">Audit log</a> · <a href="#notifications">Notifications</a></li>
+<li><a href="#monthly-cost-c3x">Monthly cost (c3x)</a></li>
 </ul>
 <hr />
 <h2 id="ansible-executor">Ansible executor</h2>
@@ -279,6 +281,16 @@ signed checkpoint. Reference: <a href="help-audit-integrity.html">Checking the a
 (webhook) and email (SMTP). <strong>Save Configuration</strong> applies them. Reference:
 <a href="notifications.html">Notifications</a>.</p>
 <p><img src="assets/docs/images/gifs/notifications.gif" alt="Configure Slack, Teams and email recipients, then save" loading="lazy" /></p>
+<hr />
+<h2 id="monthly-cost-c3x">Monthly cost (c3x)</h2>
+<p>The c3x plugin prices each change's OpenTofu plan. A rise above the threshold of the
+change's <strong>cost rule</strong> asks for a third approver and adds risk. <strong>Cost Rules</strong>
+(Governance) sets the threshold per OpenTofu workspace; an admin proposes, another
+admin approves, and the rule is in force at once. Reference: <a href="c3x.html">Cost (c3x)</a>.
+Recorded as <code>admin</code>, then <code>admin2</code> for the approval.</p>
+<video controls muted playsinline preload="metadata" width="100%">
+  <source src="assets/docs/images/videos/cost-c3x.mp4" type="video/mp4">
+</video>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/UI_WALKTHROUGHS.md">docs/UI_WALKTHROUGHS.md</a></p>
 </main>
