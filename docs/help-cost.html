@@ -85,8 +85,8 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
-<a class="side-item" href="c3x.html">Cost (c3x): cost as a policy input</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
+<a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -98,7 +98,7 @@
 <source src="https://diffplane.dev/assets/media/cost.mp4" type="video/mp4">
 </video></p>
 <p>Before you approve an OpenTofu change, Diffplane tells you what it does to the monthly
-bill. The <code>c3x</code> plugin prices the change's plan with <a href="https://github.com/c3xdev/c3x">c3x</a>,
+bill. The <code>c3x</code> plugin prices the change's plan with <a href="https://c3x.dev">c3x</a>,
 and the policy engine treats a large rise like an elevated security result: one more
 approver, and more risk.</p>
 <h2 id="what-you-see">What you see</h2>
@@ -176,7 +176,7 @@ them.</p>
 <p>API: <code>GET /api/plugins/c3x/changes/{change_id}</code> shows the estimate and the rule;
 <code>POST /api/plugins/c3x/changes/{change_id}/estimate</code> prices it again;
 <code>GET /api/plugins/c3x/policies</code> lists the rules.</p>
-<p><strong>Reference:</strong> <a href="c3x.html">Cost (c3x)</a>.</p>
+<p><strong>Reference:</strong> <a href="tofu-cost-estimation.html">Tofu Cost Estimation</a>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/HELP_COST.md">docs/HELP_COST.md</a></p>
 </main>

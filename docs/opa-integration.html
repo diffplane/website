@@ -85,8 +85,8 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
-<a class="side-item" href="c3x.html">Cost (c3x): cost as a policy input</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
+<a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 </nav>
 <main class="doc">
@@ -251,7 +251,7 @@ curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:81
 <tr>
 <td><code>input.change.cost</code> (<code>available</code>, <code>diff_monthly</code>, <code>currency</code>, <code>policy</code> with the cost rule in force)</td>
 <td><code>c3x</code></td>
-<td><code>policies/cost.rego</code>: a third approver above the rule's threshold, and cost risk. See <a href="c3x.html">Cost (c3x)</a></td>
+<td><code>policies/cost.rego</code>: a third approver above the rule's threshold, and cost risk. See <a href="tofu-cost-estimation.html">Tofu Cost Estimation</a></td>
 </tr>
 <tr>
 <td><code>input.change.drift_detected</code>, <code>input.change.drift</code> (<code>unresolved</code>, <code>targets</code>, <code>is_drift_change</code>)</td>
