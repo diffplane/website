@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
@@ -83,9 +84,12 @@
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
 <a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
+<a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Tamper-Evident Ledger</p>
@@ -514,15 +518,15 @@ else.</p>
 ever exercised on untampered data proves nothing.</p>
 <hr />
 <h2 id="10-environments-development-features-and-the-production-lock">10. Environments: development features and the production lock</h2>
-<p><code>DIFFPLANE_ENV=PROD</code> (or <code>PRODUCTION</code>, any case) turns development features off.
+<p><code>DIFFPLANE_ENV=PRODUCTION</code> (any case) turns development features off.
 <strong>Any other value, or none, is development mode</strong> -- so every production
-installation must set <code>PROD</code>. The Helm chart does by default; the compose files set
+installation must set <code>PRODUCTION</code>. The Helm chart does by default; the compose files set
 <code>DEV</code>.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
 <th></th>
-<th><code>PROD</code></th>
+<th><code>PRODUCTION</code></th>
 <th>anything else, or unset</th>
 </tr>
 </thead>
@@ -562,12 +566,23 @@ writes a <code>system.environment</code> audit record when it changes. Once a da
 as production, the application refuses to start against it with any other value:</p>
 <pre><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=dev.
 </code></pre>
-<p>So the cheap attack -- restart a production installation without <code>PROD</code> for a
+<p>So the cheap attack -- restart a production installation without <code>PRODUCTION</code> for a
 minute, queue an unsigned deployment, switch back -- does not work, and neither does
 forgetting the variable on a later upgrade. A development database may be promoted to
-<code>PROD</code>; its unsigned records then stop counting and stop running. The lock only
-protects a database that has run as <code>PROD</code> once, so set it from the first start.</p>
+<code>PRODUCTION</code>; its unsigned records then stop counting and stop running. The lock only
+protects a database that has run as <code>PRODUCTION</code> once, so set it from the first start.</p>
 <p>The setting replaces <code>DIFFPLANE_ALLOW_INSECURE_DEV_DEFAULTS</code>, which is no longer read.</p>
+<h2 id="11-terraform-state">11. Terraform state</h2>
+<p>The optional <code>tfstate_backend</code> plugin applies the same mechanisms to the Terraform
+state it keeps in its own database:</p>
+<ul>
+<li>state versions are chained and signed;</li>
+<li>transactions, tokens and workspace settings are signed;</li>
+<li>history is append-only, with the same owner/application role split;</li>
+<li>the same production lock applies;</li>
+<li>each version's hash is anchored in this audit log.</li>
+</ul>
+<p>See <a href="tfstate-backend.html#tamper-protection-the-state-ledger">TFSTATE_BACKEND.md</a>.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="audit-log.html">AUDIT_LOG.md</a> — audit schema, actions and querying</li>

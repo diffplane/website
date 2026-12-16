@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
@@ -83,9 +84,12 @@
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
 <a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
+<a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
 <a class="side-item active" aria-current="page" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Security policy</p>
@@ -122,10 +126,10 @@ configuration in <code>docker-compose.yml</code> as it would be used in producti
 <ul>
 <li>The fixed development secrets and demo users in <code>docker-compose.yml</code> and
 <code>docker-compose.minimal.yml</code>. They are documented as local-only, and the app
-refuses to start with them in production (<code>DIFFPLANE_ENV=PROD</code>).</li>
-<li>Development features on an installation without <code>DIFFPLANE_ENV=PROD</code> (any other
+refuses to start with them in production (<code>DIFFPLANE_ENV=PRODUCTION</code>).</li>
+<li>Development features on an installation without <code>DIFFPLANE_ENV=PRODUCTION</code> (any other
 value, or none): unsigned approvals and deployment orders are accepted there by
-design. Production installations must set <code>PROD</code>. Reports that a production installation can be made to accept them, or that a
+design. Production installations must set <code>PRODUCTION</code>. Reports that a production installation can be made to accept them, or that a
 database which has run in production starts in development mode, are in scope.</li>
 <li>A Postgres superuser disabling the append-only triggers. That is detected
 (signatures, exported checkpoints), not prevented; see

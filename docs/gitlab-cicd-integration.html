@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
@@ -83,9 +84,12 @@
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
 <a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
+<a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / GitLab CI/CD Integration</p>
@@ -143,7 +147,7 @@
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/connections \
   -H &quot;Content-Type: application/json&quot; \
   -d '{
-    &quot;connection_name&quot;: &quot;gitlab-prod&quot;,
+    &quot;connection_name&quot;: &quot;gitlab-production&quot;,
     &quot;gitlab_url&quot;: &quot;https://gitlab.com&quot;,
     &quot;access_token&quot;: &quot;glpat-xxxxxxxxxxxxxxxxxxxx&quot;,
     &quot;webhook_secret&quot;: &quot;your-webhook-secret-here&quot;
@@ -227,7 +231,7 @@ turns it on per repository and target: <strong>Repositories &gt; Deployment Envi
 GitLab MR approvals count</strong>, or</p>
 <pre><code class="language-bash">curl -X PUT http://localhost:8080/api/plugins/gitlab_cicd/projects/1/release-settings \
   -H &quot;Content-Type: application/json&quot; -b admin.cookies \
-  -d '{&quot;release_targets&quot;: [&quot;pit&quot;, &quot;production&quot;], &quot;gitlab_approval_targets&quot;: [&quot;pit&quot;]}'
+  -d '{&quot;release_targets&quot;: [&quot;staging&quot;, &quot;production&quot;], &quot;gitlab_approval_targets&quot;: [&quot;staging&quot;]}'
 </code></pre>
 <p>On every release sync, for each release Change, Diffplane:</p>
 <ol>

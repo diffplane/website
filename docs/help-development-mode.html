@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
@@ -83,9 +84,12 @@
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
 <a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
+<a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Help: Development mode</p>
@@ -105,11 +109,11 @@
 </thead>
 <tbody>
 <tr>
-<td><code>PROD</code> (or <code>PRODUCTION</code>, any case)</td>
+<td><code>PRODUCTION</code> (any case)</td>
 <td><strong>Production.</strong> Every tamper protection is on.</td>
 </tr>
 <tr>
-<td>anything else (<code>DEV</code>, <code>STG</code>, <code>TEST</code>, ...), or not set</td>
+<td>anything else (<code>DEV</code>, <code>STAGING</code>, <code>TEST</code>, ...), or not set</td>
 <td><strong>Development mode.</strong> Some protections are off, so local stacks and automated tests can work with data written straight into the database.</td>
 </tr>
 </tbody>
@@ -145,7 +149,7 @@ recorded in development mode are not proof that the right people approved what r
 </blockquote>
 <h2 id="running-in-production">Running in production</h2>
 <ol>
-<li>Set <code>DIFFPLANE_ENV=PROD</code>. The Helm chart does this by default; the
+<li>Set <code>DIFFPLANE_ENV=PRODUCTION</code>. The Helm chart does this by default; the
 <code>docker-compose</code> files set <code>DEV</code>.</li>
 <li>Replace every development secret and demo password, and configure a governance
 signing key (<a href="help-install-helm.html">Installing with Helm</a> shows how).</li>
@@ -153,18 +157,18 @@ signing key (<a href="help-install-helm.html">Installing with Helm</a> shows how
 problem.</li>
 </ol>
 <p>Records stored unsigned while in development mode stop counting and stop running once
-you switch to <code>PROD</code>: re-approve any change that is waiting to deploy.</p>
+you switch to <code>PRODUCTION</code>: re-approve any change that is waiting to deploy.</p>
 <h2 id="the-production-lock">The production lock</h2>
-<p>Once a database has run with <code>PROD</code>, Diffplane refuses to start against it in
+<p>Once a database has run with <code>PRODUCTION</code>, Diffplane refuses to start against it in
 development mode:</p>
 <pre><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=dev.
 </code></pre>
-<p>This is deliberate. Without it, someone could restart production without <code>PROD</code> for
+<p>This is deliberate. Without it, someone could restart production without <code>PRODUCTION</code> for
 a minute, slip an unsigned deployment through, and switch back; or an upgrade that
 forgot the variable would quietly accept unsigned work. The history is kept in an
 append-only table, and every change of mode is written to the audit log
 (<code>system.environment</code>).</p>
-<p>The lock only protects a database that has run with <code>PROD</code> at least once, so set it
+<p>The lock only protects a database that has run with <code>PRODUCTION</code> at least once, so set it
 from the very first start of a production installation.</p>
 <h2 id="messages">Messages</h2>
 <div class="table-wrap"><table>
@@ -184,7 +188,7 @@ from the very first start of a production installation.</p>
 <tr>
 <td><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=...</code></td>
 <td>The production lock</td>
-<td>Set <code>DIFFPLANE_ENV=PROD</code>. To develop, use a copy that has never run in production</td>
+<td>Set <code>DIFFPLANE_ENV=PRODUCTION</code>. To develop, use a copy that has never run in production</td>
 </tr>
 <tr>
 <td><code>REQUIRE_GOVERNANCE_SIGNATURES=false is a development feature and is refused in production</code></td>

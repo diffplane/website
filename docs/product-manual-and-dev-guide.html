@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
@@ -83,9 +84,12 @@
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
 <a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
+<a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Diffplane</p>
@@ -194,11 +198,11 @@ and the controller exits on startup. The plugin talks to the <code>argocd-server
 <p>These come from <code>BASIC_AUTH_USERS</code> in the compose file; the application itself has
 no built-in users. The default <code>AUTH_MODE</code> is <code>basic</code>, so the app serves its own login
 form — you are <strong>not</strong> redirected to Keycloak.</p>
-<p>The compose files set <code>DIFFPLANE_ENV=DEV</code>. Anything but <code>PROD</code> (or no value at all)
+<p>The compose files set <code>DIFFPLANE_ENV=DEV</code>. Anything but <code>PRODUCTION</code> (or no value at all)
 is development mode, which lets the app start with these passwords and the fixed
 development secrets, and accept unsigned approvals and deployment orders. A
 <strong>DEVELOPMENT MODE!</strong> banner across the UI says so, and links to a page listing what
-is switched off. With <code>DIFFPLANE_ENV=PROD</code> the app refuses to start until each is
+is switched off. With <code>DIFFPLANE_ENV=PRODUCTION</code> the app refuses to start until each is
 replaced and never accepts anything unsigned.
 They also run the app as an unprivileged database role (<code>diffplane_app</code>) while
 migrations run as the owner, so even locally the audit log and approvals are
@@ -643,7 +647,7 @@ matter most:</p>
 python scripts/hash_password.py admin 'a-long-passphrase' admin
 export BASIC_AUTH_USERS='admin:scrypt.…:admin,alice:scrypt.…:editor,bob:scrypt.…:editor'
 </code></pre>
-<p>The demo passwords (<code>adminpass</code>, …) are refused at startup with <code>DIFFPLANE_ENV=PROD</code>.
+<p>The demo passwords (<code>adminpass</code>, …) are refused at startup with <code>DIFFPLANE_ENV=PRODUCTION</code>.
 In development mode -- any other value, or none -- they are allowed, with a warning.</p>
 <h3 id="database-setup">Database Setup</h3>
 <pre><code class="language-bash">export DATABASE_URL='postgresql://diffplane:diffplane@localhost:5432/diffplane?sslmode=disable'
@@ -665,7 +669,7 @@ pip install -r requirements.txt
 export MIGRATION_DATABASE_URL='postgresql://diffplane:diffplane@localhost:5432/diffplane'
 export DATABASE_URL='postgresql://diffplane_app:diffplane_app@localhost:5432/diffplane'
 export DIFFPLANE_APP_DB_PASSWORD=diffplane_app   # migrate.py creates the app role
-export DIFFPLANE_ENV=DEV   # anything but PROD: demo passwords, unsigned fixtures
+export DIFFPLANE_ENV=DEV   # anything but PRODUCTION: demo passwords, unsigned fixtures
 export BASIC_AUTH_USERS='admin:adminpass:admin'
 export SESSION_SECRET=&quot;$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')&quot;
 export LEDGER_HMAC_KEY=&quot;$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')&quot;

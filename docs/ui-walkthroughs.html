@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item active" aria-current="page" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
@@ -83,9 +84,12 @@
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
 <a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
+<a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / UI walkthroughs</p>
@@ -95,7 +99,7 @@ compose stack in development mode plus two demo datacenters (see
 <a href="https://github.com/diffplane/diffplane/blob/main/scripts/docs_gifs/README.md">the recording tools</a>). Every deployment shown really
 ran: Ansible through Receptor nodes onto the datacenters' hosts, OpenTofu on each
 datacenter's executor. The orange <strong>DEVELOPMENT MODE!</strong> bar at the top of each clip
-is that stack's warning; a production installation (<code>DIFFPLANE_ENV=PROD</code>) has none.</p>
+is that stack's warning; a production installation (<code>DIFFPLANE_ENV=PRODUCTION</code>) has none.</p>
 <p>The demo users are <code>admin</code>, <code>editor</code> and <code>reviewer</code> (passwords <code>&lt;user&gt;pass</code>). Clips
 are recorded as <code>admin</code> unless noted.</p>
 <p><strong>Contents</strong></p>
@@ -114,6 +118,7 @@ are recorded as <code>admin</code> unless noted.</p>
 <a href="#gitlab-users">GitLab users</a> · <a href="#audit-log-integrity">Audit log</a> · <a href="#notifications">Notifications</a></li>
 <li><a href="#tofu-cost-estimation">Tofu Cost Estimation</a></li>
 <li><a href="#drift-check">Drift check</a></li>
+<li><a href="#state-backend-the-state-ledger">State Backend: the state ledger</a></li>
 </ul>
 <hr />
 <h2 id="ansible-executor">Ansible executor</h2>
@@ -301,6 +306,17 @@ them; the <strong>Drift</strong> page (Infrastructure) lists every workspace, it
 inventory lists and ignores. Reference: <a href="drift-check.html">Drift check</a>.</p>
 <p><img src="assets/docs/images/gifs/drift-check.gif" alt="The Drift card, the +25 risk on a change of a drifted workspace, the drift change and the Drift page" loading="lazy" /></p>
 <p>The same clip as a video: <a href="https://github.com/diffplane/diffplane/blob/main/docs/images/videos/drift-check.mp4">drift-check.mp4</a>.</p>
+<hr />
+<h2 id="state-backend-the-state-ledger">State Backend: the state ledger</h2>
+<p>The <code>tfstate_backend</code> plugin keeps Terraform state in its own database. Every version
+is chained and signed. <strong>Verify ledger</strong> compares the history with Diffplane's audit
+log. A version forged in the database (here in <code>dns-production</code>) is never given to Terraform:
+the read is refused and audited. An admin then makes the newest good version live
+again, and the forged row stays as evidence. The stack runs with
+<code>REQUIRE_GOVERNANCE_SIGNATURES=true</code>, as production always does. Reference:
+<a href="help-tfstate-integrity.html">Keeping Terraform state tamper-proof</a>.</p>
+<p><img src="assets/docs/images/gifs/tfstate-ledger.gif" alt="A verified workspace; a forged version that does not verify, the refused Terraform read in the audit log, and the rollback" loading="lazy" /></p>
+<p>The same clip as a video: <a href="https://github.com/diffplane/diffplane/blob/main/docs/images/videos/tfstate-ledger.mp4">tfstate-ledger.mp4</a>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/UI_WALKTHROUGHS.md">docs/UI_WALKTHROUGHS.md</a></p>
 </main>

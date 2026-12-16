@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
@@ -83,9 +84,12 @@
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
 <a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
+<a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Ansible facts</p>
@@ -337,16 +341,16 @@ the host with <code>+lines −lines</code>.</li>
 <p>A check run belongs to a change and the environment it ran against. There are three
 ways to send one.</p>
 <p><strong>From CI:</strong></p>
-<pre><code class="language-bash">ansible-playbook -i inventory/prod site.yml --check --diff | tee check.log
-python3 scripts/push_check_run.py --change REL-42 --environment prod check.log
+<pre><code class="language-bash">ansible-playbook -i inventory/production site.yml --check --diff | tee check.log
+python3 scripts/push_check_run.py --change REL-42 --environment production check.log
 
 # or straight from the pipe (the log is echoed, so the job still shows it)
-ansible-playbook -i inventory/prod site.yml --check --diff \
-  | python3 scripts/push_check_run.py --change REL-42 --environment prod -
+ansible-playbook -i inventory/production site.yml --check --diff \
+  | python3 scripts/push_check_run.py --change REL-42 --environment production -
 </code></pre>
 <p><strong>With curl:</strong> the raw log is the request body.</p>
 <pre><code class="language-bash">curl --data-binary @check.log -H 'Content-Type: text/plain' -H &quot;Authorization: Bearer $TOKEN&quot; \
-     &quot;$DIFFPLANE/api/plugins/ansible_facts/changes/REL-42/check-runs/log?environment=prod&amp;commit_sha=$CI_COMMIT_SHA&quot;
+     &quot;$DIFFPLANE/api/plugins/ansible_facts/changes/REL-42/check-runs/log?environment=production&amp;commit_sha=$CI_COMMIT_SHA&quot;
 </code></pre>
 <p><strong>From the UI:</strong> in <strong>Check run</strong>, choose the log file, type the environment, and
 click <strong>Upload</strong>.</p>

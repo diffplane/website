@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
 <p class="side-section">Governance &amp; compliance</p>
@@ -83,9 +84,12 @@
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
 <a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
+<a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Help: Approving a change</p>
@@ -133,10 +137,10 @@ the new commit. Nobody can approve one commit and deploy another.</p>
 any other means does not count (in production; see
 <a href="help-development-mode.html">Development mode</a>).</p>
 <h2 id="release-changes-with-several-targets">Release changes with several targets</h2>
-<p>A release can deploy to several environments in order, such as PIT and then PROD.
-Each target is approved separately: choose the target when you decide. PROD can only
-be deployed after the same commit has succeeded on PIT, unless the release says the
-targets are independent. Rejecting PROD rejects the release; PIT stays approved.</p>
+<p>A release can deploy to several environments in order, such as STAGING and then PRODUCTION.
+Each target is approved separately: choose the target when you decide. PRODUCTION can only
+be deployed after the same commit has succeeded on STAGING, unless the release says the
+targets are independent. Rejecting PRODUCTION rejects the release; STAGING stays approved.</p>
 <h2 id="approving-in-gitlab-instead">Approving in GitLab instead</h2>
 <p>Reviewers can approve a release on its <strong>merge request in GitLab</strong>. They don't need
 to open Diffplane. Diffplane reads the approval, records it as that person's decision
@@ -149,8 +153,8 @@ later happens to the merge request.</p>
 <p>It counts when all of these hold:</p>
 <ul>
 <li><strong>An admin turned it on</strong> for the repository and the target: <strong>Repositories &gt;
-Deployment Environments</strong>, tick <strong>GitLab MR approvals count</strong> (for example for PIT
-only, keeping PROD approvals in Diffplane).</li>
+Deployment Environments</strong>, tick <strong>GitLab MR approvals count</strong> (for example for STAGING
+only, keeping PRODUCTION approvals in Diffplane).</li>
 <li><strong>The merge request is the release's own</strong>: from the release branch (for example
 <code>release/v2.4 -&gt; main</code>), at the commit the release is bound to. Approving a feature
 merge request <em>into</em> the release branch approves that feature, not the release.</li>
@@ -209,7 +213,7 @@ deleted by an admin.</p>
 <td>API callers must say which commit they reviewed</td>
 </tr>
 <tr>
-<td><code>This change deploys to PIT, PROD; say which one you decide on (environment).</code></td>
+<td><code>This change deploys to STAGING, PRODUCTION; say which one you decide on (environment).</code></td>
 <td>Release change: choose a target</td>
 </tr>
 <tr>
