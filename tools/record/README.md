@@ -1,6 +1,6 @@
 # Recording the clips
 
-`assets/media/*.{mp4,webm,gif,jpg}` are recorded from a real Diffplane stack with
+`assets/media/*.gif` are recorded from a real Diffplane stack with
 seeded demo data: UI clips in a headless browser, terminal clips from commands run
 against the same stack. To re-record after a change:
 
@@ -38,7 +38,8 @@ done
 `record.js` draws a cursor (headless Chrome has none), hides the DEVELOPMENT banner
 (except in `dev-mode`), can caption a step (`R.caption`) and run SQL in the stack's
 database (`R.sql`, for the ledger clip's forgery, which it undoes afterwards). It
-captures frames through the Chrome screencast and encodes MP4, WebM, GIF and a poster.
+captures frames through the Chrome screencast and encodes an animated GIF (960 px, 12 fps). The pages show the GIFs; there are no videos.
+`hero.jpg` is the social preview image (`og:image`), a frame of the hero clip.
 Terminal clips replay `terminal/<clip>.json` in `terminal/term.html`; the commands are
 shown with `https://diffplane.example.com` as the host. A long clip takes several
 minutes to encode (VP9).

@@ -6,20 +6,15 @@ the list of clips to record, and how to publish them.
 
 ## Publishing a clip
 
-1. Record it into `assets/media/` as `<clip>.webm`, `<clip>.mp4` and a poster
-   `<clip>.jpg` (the same set `record.js` produces).
+1. Record it into `assets/media/` as `<clip>.gif` (what `record.js` produces).
 2. In the guide, replace the placeholder comment at the top
    (`<!-- VIDEO <clip>: ... -->`) with:
 
-   ```html
-   <video controls muted playsinline preload="none" poster="https://diffplane.dev/assets/media/<clip>.jpg"
-          aria-label="<caption from the table below>">
-     <source src="https://diffplane.dev/assets/media/<clip>.webm" type="video/webm">
-     <source src="https://diffplane.dev/assets/media/<clip>.mp4" type="video/mp4">
-   </video>
+   ```markdown
+   ![<caption from the table below>](https://diffplane.dev/assets/media/<clip>.gif)
    ```
 
-   Use absolute URLs: `build.py` leaves them alone, and the video files stay out of the
+   Use absolute URLs: `build.py` leaves them alone, and the clips stay out of the
    Diffplane repository.
 3. Commit the media here first, then the guide in diffplane/diffplane, so the page
    never links a clip that is not deployed yet.

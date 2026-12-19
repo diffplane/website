@@ -97,7 +97,6 @@
   <p class="crumbs"><a href="../docs/">Docs</a> / Help: Keeping Terraform state tamper-proof</p>
 <h1 id="help-keeping-terraform-state-tamper-proof">Help: Keeping Terraform state tamper-proof</h1>
 <p><img src="assets/docs/images/gifs/tfstate-ledger.gif" alt="network-production verifies; dns-production has a forged version appended in the database: it does not verify, Terraform's read is refused and audited, an admin rolls back and verification keeps reporting the forged row" loading="lazy" /></p>
-<p>The same clip as a video: <a href="https://github.com/diffplane/diffplane/blob/main/docs/images/videos/tfstate-ledger.mp4">tfstate-ledger.mp4</a>.</p>
 <p>When Diffplane keeps your Terraform or OpenTofu state (the optional State Backend
 plugin), Terraform reads only what Diffplane wrote. The protections are the ones
 Diffplane uses for approvals and its audit log:</p>

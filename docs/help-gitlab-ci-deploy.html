@@ -96,11 +96,7 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Help: Deploying from GitLab CI, per datacenter</p>
 <h1 id="help-deploying-from-gitlab-ci-per-datacenter">Help: Deploying from GitLab CI, per datacenter</h1>
-<p><video controls muted playsinline preload="none" poster="https://diffplane.dev/assets/media/gitlab-ci-deploy.jpg"
-       aria-label="Reviewing GitLab CI deployments in Diffplane: the deployments per datacenter, their logs, and the refused requests in the audit log">
-<source src="https://diffplane.dev/assets/media/gitlab-ci-deploy.webm" type="video/webm">
-<source src="https://diffplane.dev/assets/media/gitlab-ci-deploy.mp4" type="video/mp4">
-</video></p>
+<p><img src="https://diffplane.dev/assets/media/gitlab-ci-deploy.gif" alt="Reviewing GitLab CI deployments in Diffplane: the deployments per datacenter, their logs, and the refused requests in the audit log" loading="lazy" /></p>
 <p>A GitLab pipeline (GitLab Free is enough) can start deployments <strong>without holding any
 production credential</strong>. Its deploy job sends Diffplane the repository, the commit and
 where to deploy (environment and datacenter). Diffplane decides whether that may
@@ -133,11 +129,7 @@ attaches to it instead of starting another.</li>
 pipeline, job and user. &quot;There&quot; means the environment <strong>and</strong> the datacenter: dc1 and
 dc2 are deployed and recorded separately.</p>
 <h2 id="the-log-in-gitlab">The log in GitLab</h2>
-<p><video controls muted playsinline preload="none" poster="https://diffplane.dev/assets/media/gitlab-ci-job.jpg"
-       aria-label="Five GitLab deploy jobs: Ansible in dc2, OpenTofu in dc1, a closed window in dc2, a retried job refused as already deployed, and an unprotected branch refused">
-<source src="https://diffplane.dev/assets/media/gitlab-ci-job.webm" type="video/webm">
-<source src="https://diffplane.dev/assets/media/gitlab-ci-job.mp4" type="video/mp4">
-</video></p>
+<p><img src="https://diffplane.dev/assets/media/gitlab-ci-job.gif" alt="Five GitLab deploy jobs: Ansible in dc2, OpenTofu in dc1, a closed window in dc2, a retried job refused as already deployed, and an unprotected branch refused" loading="lazy" /></p>
 <p>The job polls <code>GET /api/ci/gitlab/deployments/{id}</code> and prints the log in a
 collapsible section, then exits 0 if the deployment succeeded and 1 if not. A
 cancelled job does not stop the deployment; rerunning it attaches to it.</p>

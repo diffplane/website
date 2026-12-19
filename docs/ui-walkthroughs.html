@@ -298,7 +298,6 @@ change's <strong>cost rule</strong> asks for a third approver and adds risk. <st
 admin approves, and the rule is in force at once. Reference: <a href="tofu-cost-estimation.html">Tofu Cost Estimation</a>.
 Recorded as <code>admin</code>, then <code>admin2</code> for the approval.</p>
 <p><img src="assets/docs/images/gifs/tofu-cost-estimation.gif" alt="A change priced above its cost rule needs a third approver; a workspace rule proposed by one admin and approved by another" loading="lazy" /></p>
-<p>The same clip as a video: <a href="https://github.com/diffplane/diffplane/blob/main/docs/images/videos/tofu-cost-estimation.mp4">tofu-cost-estimation.mp4</a>.</p>
 <hr />
 <h2 id="drift-check">Drift check</h2>
 <p>Every hour each OpenTofu workspace is checked: <code>tofu plan -refresh-only -detailed-exitcode</code>, and an inventory of cloud resources no state manages. Drift opens a
@@ -307,7 +306,6 @@ it in sync again or the drift change is approved. The dashboard's <strong>Drift<
 them; the <strong>Drift</strong> page (Infrastructure) lists every workspace, its checks, and what the
 inventory lists and ignores. Reference: <a href="drift-check.html">Drift check</a>.</p>
 <p><img src="assets/docs/images/gifs/drift-check.gif" alt="The Drift card, the +25 risk on a change of a drifted workspace, the drift change and the Drift page" loading="lazy" /></p>
-<p>The same clip as a video: <a href="https://github.com/diffplane/diffplane/blob/main/docs/images/videos/drift-check.mp4">drift-check.mp4</a>.</p>
 <hr />
 <h2 id="state-backend-the-state-ledger">State Backend: the state ledger</h2>
 <p>The <code>tfstate_backend</code> plugin keeps Terraform state in its own database. Every version
@@ -318,7 +316,6 @@ again, and the forged row stays as evidence. The stack runs with
 <code>REQUIRE_GOVERNANCE_SIGNATURES=true</code>, as production always does. Reference:
 <a href="help-tfstate-integrity.html">Keeping Terraform state tamper-proof</a>.</p>
 <p><img src="assets/docs/images/gifs/tfstate-ledger.gif" alt="A verified workspace; a forged version that does not verify, the refused Terraform read in the audit log, and the rollback" loading="lazy" /></p>
-<p>The same clip as a video: <a href="https://github.com/diffplane/diffplane/blob/main/docs/images/videos/tfstate-ledger.mp4">tfstate-ledger.mp4</a>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/UI_WALKTHROUGHS.md">docs/UI_WALKTHROUGHS.md</a></p>
 </main>

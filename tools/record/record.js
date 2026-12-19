@@ -2,7 +2,7 @@
 //   node record.js <clip> <outdir>
 // Frames come from the Chrome screencast (JPEG q=95, one per repaint, with
 // timestamps), so stills cost nothing and motion keeps its real timing; ffmpeg then
-// encodes MP4 (H.264), WebM (VP9), a GIF and a poster PNG.
+// encodes them to an animated GIF (through an intermediate MP4 that is not kept).
 const { chromium } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
@@ -510,13 +510,12 @@ function encode(frames, outdir, clip) {
   s += `file '${frames[frames.length - 1].file}'\n`;
   fs.writeFileSync(list, s);
   const base = path.join(outdir, clip);
+  const tmp = path.join(outdir, `.frames-${clip}`, 'clip.mp4');
   const run = args => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args], { stdio: 'inherit' });
   const vf = 'fps=30,scale=1440:900:flags=lanczos,format=yuv420p';
   run(['-f', 'concat', '-safe', '0', '-i', list, '-vf', vf, '-c:v', 'libx264', '-preset', 'slow', '-crf', '20',
-       '-movflags', '+faststart', '-an', `${base}.mp4`]);
-  run(['-i', `${base}.mp4`, '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '34', '-row-mt', '1', '-an', `${base}.webm`]);
-  run(['-sseof', '-0.5', '-i', `${base}.mp4`, '-frames:v', '1', '-update', '1', `${base}.png`]);
-  run(['-i', `${base}.mp4`, '-vf', 'fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
+       '-movflags', '+faststart', '-an', tmp]);
+  run(['-i', tmp, '-vf', 'fps=12,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
        `${base}.gif`]);
   fs.rmSync(path.join(outdir, `.frames-${clip}`), { recursive: true, force: true });
 }
