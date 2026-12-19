@@ -61,7 +61,7 @@ SECTIONS = [
         "docs/project_architecture_and_feature_matrix.md",
         "deploy/helm/*/README.md",
     ]),
-    ("Help", [
+    ("Usage", [
         "docs/HELP.md",
         "docs/HELP_DEVELOPMENT_MODE.md",
         "docs/HELP_APPROVALS.md",
@@ -72,9 +72,10 @@ SECTIONS = [
         "docs/HELP_RECEPTOR_NODES.md",
         "docs/HELP_INSTALL_HELM.md",
         "docs/HELP_*.md",
+        "docs/UI_WALKTHROUGHS.md",
     ]),
-    ("UI walkthroughs", ["docs/UI_WALKTHROUGHS.md"]),
     ("Governance & compliance", [
+        "docs/COMPLIANCE_FRAMEWORKS.md",
         "docs/COMPLIANCE_AND_POLICIES.md",
         "docs/OPA_INTEGRATION.md",
         "docs/AUDIT_LOG.md",
@@ -104,12 +105,15 @@ SECTIONS = [
     ("Plugins", [
         "docs/TOFU_COST_ESTIMATION.md",
         "docs/DRIFT_CHECK.md",
+        "docs/TFSTATE_BACKEND.md",
         "plugins/*/README.md",
     ]),
     ("Examples", ["examples/*", "examples/*/README.md"]),
     ("Project", ["SECURITY.md", "CONTRIBUTING.md"]),
 ]
 FALLBACK_SECTION = "More"
+# Sections whose heading is a link to an overview page; that page is not listed again below it.
+SECTION_PAGES = {"Usage": "docs/HELP.md"}
 
 OUT_DIR = "docs"
 
@@ -263,13 +267,11 @@ class Site:
         parts = ['<nav class="doc-sidebar" aria-label="Documentation">',
                  f'<a class="side-item{" active" if current is None else ""}" href="./">All documentation</a>']
         for name, entries in self.groups:
-            # A section whose first page has the section's own name (Help: docs/HELP.md) gets
-            # its heading linked to that page instead of listing the page twice.
-            if entries and entries[0][1].strip().lower() == name.strip().lower():
-                rel = entries[0][0]
-                active = ' active" aria-current="page' if rel == current else ""
-                parts.append(f'<a class="side-section side-section-link{active}" href="{self.slugs[rel]}.html">{html.escape(name)}</a>')
-                entries = entries[1:]
+            head = SECTION_PAGES.get(name)
+            if head in [rel for rel, _ in entries]:
+                active = ' active" aria-current="page' if head == current else ""
+                parts.append(f'<a class="side-section side-section-link{active}" href="{self.slugs[head]}.html">{html.escape(name)}</a>')
+                entries = [e for e in entries if e[0] != head]
             else:
                 parts.append(f'<p class="side-section">{html.escape(name)}</p>')
             for rel, title in entries:
