@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-deployment-ledger.html">Help: Deployment records for audits</a>
 <a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
@@ -89,6 +90,7 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
+<a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
@@ -132,6 +134,11 @@ setting, follow the &quot;Reference&quot; link at the end of each guide.</p>
 <td>How to verify the audit log, and what to do if verification fails</td>
 </tr>
 <tr>
+<td><a href="help-deployment-ledger.html">Deployment records for audits</a></td>
+<td>auditors, admins</td>
+<td>What each deployment's signed record says, exporting a period as PDF, and checking records without Diffplane</td>
+</tr>
+<tr>
 <td><a href="help-secret-rotation.html">Rotating a secret</a></td>
 <td>admins</td>
 <td>Rotating a secret without anyone ever seeing the new value</td>
@@ -153,6 +160,10 @@ setting, follow the &quot;Reference&quot; link at the end of each guide.</p>
 </tr>
 </tbody>
 </table></div>
+<p><strong>Roles.</strong> Who may see and do what, including the read-only <code>auditor</code> role and what it
+sees in place of secrets, is in <a href="roles-and-permissions.html">Roles and permissions</a>.</p>
+<p><strong>Times.</strong> Diffplane stores every time in UTC and shows it in your browser's time zone,
+on every page and in the plugin pages alike. Exported PDFs and JSON records give UTC.</p>
 <p>Each guide will have a short video of the feature in action. Animated walkthroughs of
 every UI workflow (Ansible and OpenTofu executors, Tofu State Viz, the compliance
 tools) are in <a href="ui-walkthroughs.html">UI walkthroughs</a>.</p>

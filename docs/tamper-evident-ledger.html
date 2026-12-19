@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-deployment-ledger.html">Help: Deployment records for audits</a>
 <a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
@@ -89,6 +90,7 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
+<a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
@@ -384,7 +386,9 @@ never does.)</p>
 <h2 id="8-database-roles-and-append-only-tables">8. Database roles and append-only tables</h2>
 <p>Migration <code>0018_append_only</code> makes these tables append-only:</p>
 <p><code>audit_log</code>, <code>audit_checkpoints</code>, <code>change_approvals</code>, <code>compliance_attestations</code>,
-<code>release_notes_documents</code>, <code>release_notes_signatures</code>.</p>
+<code>release_notes_documents</code>, <code>release_notes_signatures</code>. Later migrations add others the
+same way, among them <code>deployment_records</code> (0026); <code>migrate.py</code> lists them all in
+<code>APPEND_ONLY_TABLES</code>.</p>
 <p>A trigger refuses <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> on each, for every role. It only
 protects anything if the application cannot disable it, which means the
 application must not own the tables:</p>
@@ -583,6 +587,32 @@ state it keeps in its own database:</p>
 <li>each version's hash is anchored in this audit log.</li>
 </ul>
 <p>See <a href="tfstate-backend.html#tamper-protection-the-state-ledger">TFSTATE_BACKEND.md</a>.</p>
+<h2 id="12-deployment-records">12. Deployment records</h2>
+<p>Each finished deployment gets one record in <code>deployment_records</code>
+(<code>services/deployment_records.py</code>, migration <code>0026_deployment_records</code>): the
+deployment, the change and exact commit, every approval decision for that commit with
+its signature check, the signed deployment order, the request's origin, what the tool
+did (for OpenTofu, pointers into the state ledger), and a SHA-256 of the log. It is
+the document an auditor asks for, and it is exported as PDF.</p>
+<ul>
+<li><strong>Stored as signed.</strong> <code>body</code> is canonical JSON kept as text, so verification reads
+the exact bytes that were hashed and signed.</li>
+<li><strong>Chained.</strong> <code>record_hash</code> = HMAC(<code>LEDGER_HMAC_KEY</code>) over the previous record's hash
+and the body's SHA-256.</li>
+<li><strong>Signed.</strong> Ed25519 (governance key, kind <code>deployment_record</code>) over
+<code>{&quot;body_sha256&quot;, &quot;prev_hash&quot;}</code>. Covering <code>prev_hash</code> means a record cannot be moved
+in the chain even by someone holding the HMAC key, and an auditor can check it with
+the public key alone (<code>scripts/verify_deployment_record.py</code>).</li>
+<li><strong>Anchored.</strong> Each sealing writes a <code>deployment.record.sealed</code> audit entry with the
+record's hash, so the audit checkpoints exported outside the database also cover the
+newest deployment records.</li>
+<li><strong>Append-only</strong> like the other governance tables, with the same role split.</li>
+<li><strong>Checked against live data.</strong> Verification also compares each record with its row
+in <code>deployments</code> (not append-only) and reports edits made there after sealing.</li>
+<li><strong>Not sealed unsigned in production.</strong> If the signer is unavailable, the record is
+sealed by the worker's sweep once it is back, marked <code>sealed_late</code>.</li>
+</ul>
+<p>See <a href="help-deployment-ledger.html">Help: Deployment records for audits</a>.</p>
 <h2 id="see-also">See also</h2>
 <ul>
 <li><a href="audit-log.html">AUDIT_LOG.md</a> — audit schema, actions and querying</li>

@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-deployment-ledger.html">Help: Deployment records for audits</a>
 <a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
@@ -89,6 +90,7 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
+<a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
@@ -404,9 +406,23 @@ async def admin_endpoint(user = Depends(require_role(&quot;admin&quot;))):
 <p>Available roles (in order of privilege):</p>
 <ul>
 <li><code>&quot;viewer&quot;</code>: Read-only access</li>
+<li><code>&quot;auditor&quot;</code>: Reads everything an admin reads, changes nothing (same level as viewer)</li>
 <li><code>&quot;editor&quot;</code>: Can modify resources</li>
 <li><code>&quot;admin&quot;</code>: Full access</li>
 </ul>
+<p>A route that only <strong>reads</strong> something admins may see uses <code>require_read(&quot;admin&quot;)</code>,
+which admits admins and auditors. Routes that change anything use <code>require_role</code>, which
+an auditor never passes above viewer. If what you return holds secrets, mask them for
+auditors (<code>is_auditor(user)</code>). See <a href="roles-and-permissions.html">Roles and permissions</a>.</p>
+<pre><code class="language-python">from core import is_auditor, require_read
+
+@self.router.get(&quot;/settings&quot;)
+async def settings_view(user = Depends(require_read(&quot;admin&quot;))):
+    data = load_settings()
+    if is_auditor(user):
+        data[&quot;api_key&quot;] = &quot;********&quot;
+    return data
+</code></pre>
 <h3 id="database-access">Database Access</h3>
 <p>Use SQLAlchemy models and the <code>get_db()</code> dependency:</p>
 <pre><code class="language-python">from core import Base, get_db

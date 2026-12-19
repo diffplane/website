@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-deployment-ledger.html">Help: Deployment records for audits</a>
 <a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
@@ -89,6 +90,7 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
+<a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
@@ -272,6 +274,17 @@ audit_logger.log_failure(
         &quot;exit_code&quot;: 1,
         &quot;error_log&quot;: &quot;...&quot;
     }
+)
+
+# A finished deployment's ledger record was sealed (services/deployment_records.py).
+# Its hash is here so the audit checkpoints also cover the deployment records.
+audit_logger.log_success(
+    actor=&quot;diffplane&quot;,
+    action=AuditAction.DEPLOYMENT_RECORD_SEALED,
+    actor_role=&quot;system&quot;,
+    resource_type=&quot;deployment&quot;,
+    resource_id=&quot;dep-123&quot;,
+    details={&quot;record_id&quot;: 42, &quot;record_hash&quot;: &quot;9b03e3...&quot;, &quot;status&quot;: &quot;succeeded&quot;, &quot;signed&quot;: True}
 )
 </code></pre>
 <h3 id="policy-evaluations">Policy Evaluations</h3>

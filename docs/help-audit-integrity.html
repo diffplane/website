@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-deployment-ledger.html">Help: Deployment records for audits</a>
 <a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
@@ -89,6 +90,7 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
+<a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
@@ -103,7 +105,7 @@
 regularly writes a <strong>signed checkpoint</strong> of the chain's newest record. Verification
 walks the whole chain and checks it against those checkpoints. Changing, inserting
 or deleting any record, even directly in the database, is detected.</p>
-<h2 id="verify-from-diffplane-admins">Verify from Diffplane (admins)</h2>
+<h2 id="verify-from-diffplane-admins-and-auditors">Verify from Diffplane (admins and auditors)</h2>
 <p>On the <strong>Audit Log</strong> page:</p>
 <ul>
 <li><strong>Verify integrity</strong> recomputes every record's hash and checks the chain against the
@@ -111,7 +113,7 @@ signed checkpoints. A green panel, <em>The audit log is intact</em>, gives the n
 records chained, the newest record, and how many checkpoints were checked (and how
 many of them came from the exported copy). A red panel, <em>Tampering detected</em>, names
 the first record that fails and why; see <a href="#reading-a-failed-result">Reading a failed result</a>.</li>
-<li><strong>Checkpoint now</strong> writes a signed checkpoint of the newest record immediately,
+<li><strong>Checkpoint now</strong> (admins only) writes a signed checkpoint of the newest record immediately,
 instead of waiting for the next scheduled one, and exports it (see below).</li>
 <li>Click any record for its details and its place in the chain: its number, the hash of
 the record before it (<code>prev_hash</code>) and its own (<code>record_hash</code>).</li>

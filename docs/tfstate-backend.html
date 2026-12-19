@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-deployment-ledger.html">Help: Deployment records for audits</a>
 <a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
@@ -89,6 +90,7 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
+<a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
 <a class="side-item active" aria-current="page" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
@@ -435,14 +437,19 @@ transaction and which change. In the UI: <strong>State Backend → Workspaces �
 version live again as a new version. It is refused while anything holds a lock. If
 it would change protected resources, it needs <code>change_id</code>. It repairs a wrong
 state; it does not touch the infrastructure.</li>
-<li><code>GET …/versions/&lt;id&gt;/state</code> (admin, audited) downloads a whole version, secrets included.</li>
+<li><code>GET …/versions/&lt;id&gt;/state</code> (admin or auditor, audited) downloads a whole version.
+Admins get it as stored, secrets included. Auditors get it with every secret masked as
+<code>***</code>: what Terraform marks sensitive, sensitive outputs, provider private data, and
+every field named like a secret. The exact rules are in
+<a href="roles-and-permissions.html#terraform-state">Roles and permissions</a>.</li>
 </ul>
 <p>Workspaces can be <strong>frozen</strong> (nothing may write) or set to <strong>transactions only</strong>.</p>
 <h2 id="reading-it">Reading it</h2>
 <ul>
 <li><strong>Resources:</strong> one row per instance. Sensitive values (<code>sensitive_attributes</code>) are
-redacted, and attributes are shown to editors and admins only, because providers
-do not mark every secret as sensitive.</li>
+redacted, and attributes are shown to editors, admins and auditors only, because
+providers do not mark every secret as sensitive. Auditors get the stricter masking of
+downloads: fields named like a secret are masked as well.</li>
 <li><strong>Graph:</strong> resources and the dependencies Terraform recorded, per module.</li>
 <li><strong>SQL:</strong> the store has views that leave attributes out:</li>
 </ul>

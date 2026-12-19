@@ -42,6 +42,7 @@
 <a class="side-item" href="help-secret-rotation.html">Help: Rotating a secret</a>
 <a class="side-item" href="help-receptor-nodes.html">Help: Adding a Receptor execution node</a>
 <a class="side-item" href="help-install-helm.html">Help: Installing with Helm</a>
+<a class="side-item" href="help-deployment-ledger.html">Help: Deployment records for audits</a>
 <a class="side-item" href="help-tfstate-integrity.html">Help: Keeping Terraform state tamper-proof</a>
 <p class="side-section">UI walkthroughs</p>
 <a class="side-item" href="ui-walkthroughs.html">UI walkthroughs</a>
@@ -89,6 +90,7 @@
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
 <p class="side-section">More</p>
+<a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
 </nav>
 <main class="doc">
@@ -194,6 +196,37 @@ and the controller exits on startup. The plugin talks to the <code>argocd-server
 </tr>
 </tbody>
 </table></div>
+<h3 id="roles">Roles</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Can</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>viewer</code></td>
+<td>Read changes, deployments, the audit log and plugin pages</td>
+</tr>
+<tr>
+<td><code>auditor</code></td>
+<td>Read and export <strong>everything an admin can read</strong>: verify the audit log and the deployment ledger, export deployment records as PDF, read the settings pages (nodes, executors, repositories, notifications with credentials masked), verify Terraform state and download it with every secret masked as <code>***</code>. Changes nothing: for anything else an auditor is a viewer</td>
+</tr>
+<tr>
+<td><code>editor</code></td>
+<td>A viewer's rights, plus approve, deploy (where deploy permissions allow) and ingest plans</td>
+</tr>
+<tr>
+<td><code>admin</code></td>
+<td>Everything, including settings</td>
+</tr>
+</tbody>
+</table></div>
+<p>Give a local account a role in <code>BASIC_AUTH_USERS</code> (<code>name:hash:auditor</code>), or a Keycloak user the
+realm or client role of the same name. Someone with several roles gets the most powerful one, so
+an auditor who is also an editor can approve: keep auditors in the auditor role only.
+The exact rules, routes and masking are in <a href="roles-and-permissions.html">Roles and permissions</a>.</p>
 <p>Every change needs two approvers other than its author, so approving one locally takes two of <code>admin</code>, <code>editor</code>, <code>reviewer</code> and <code>approver</code>. A production change whose commit has no security scan result yet needs a third.</p>
 <p>These come from <code>BASIC_AUTH_USERS</code> in the compose file; the application itself has
 no built-in users. The default <code>AUTH_MODE</code> is <code>basic</code>, so the app serves its own login
@@ -315,7 +348,7 @@ OPA is unreachable and policy decisions fail closed. Bring OPA back, or set
 </tr>
 <tr>
 <td><strong>RBAC Roles</strong></td>
-<td>Three roles: viewer, editor, admin</td>
+<td>Four roles: viewer, auditor, editor, admin (see <a href="#roles">Roles</a>)</td>
 <td>✅ Active</td>
 </tr>
 <tr>
