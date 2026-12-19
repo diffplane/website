@@ -107,11 +107,15 @@
 </ul>
 <h2 id="features">Features</h2>
 <ul>
-<li>✅ <strong>Immutable audit trail</strong>: Records cannot be modified after creation</li>
+<li>✅ <strong>Append-only, tamper-evident trail</strong>: the application cannot change or delete records,
+and the keyed hash chain with signed checkpoints reveals any change made directly in the
+database (see <a href="#best-practices">Best practices</a>)</li>
 <li>✅ <strong>Comprehensive logging</strong>: Every significant action is logged</li>
 <li>✅ <strong>Rich context</strong>: Actor, resource, timestamp, IP, user agent</li>
 <li>✅ <strong>Fast queries</strong>: Indexed for performance</li>
-<li>✅ <strong>Compliance ready</strong>: Meets common audit requirements</li>
+<li>✅ <strong>Audit evidence</strong>: supplies the audit-trail records that SOC 2, PCI DSS and DORA
+assessments ask for. It is not a certification by itself: see the
+<a href="compliance-frameworks.html">Compliance overview</a></li>
 </ul>
 <h2 id="in-the-web-interface">In the web interface</h2>
 <p>The <strong>Audit Log</strong> page (admins) lists the records, newest first, filtered by actor,

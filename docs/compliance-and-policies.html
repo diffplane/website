@@ -300,7 +300,9 @@ deny[msg] {
 }
 </code></pre>
 <h3 id="example-b-pci-dss-cardholder-data-zone-guard-pci_compliancerego">Example B: PCI-DSS Cardholder Data Zone Guard (<code>pci_compliance.rego</code>)</h3>
-<p>This policy enforces PCI-DSS Requirement 6.4.3:</p>
+<p>This policy supports PCI DSS v4.0 Requirement 6.5.1 (changes to system components in
+production follow documented change control). It is one control towards that requirement,
+not the whole of it:</p>
 <ol>
 <li><strong>Destroy Protection</strong>: No resource deletion is allowed in Cardholder Data Environments (<code>cde</code>) without explicit emergency override flags.</li>
 <li><strong>Secrets Rotation Check</strong>: Verifies that security scanner checks were performed.</li>
