@@ -79,6 +79,7 @@ SECTIONS = [
         "docs/OPA_INTEGRATION.md",
         "docs/AUDIT_LOG.md",
         "docs/TAMPER_EVIDENT_LEDGER.md",
+        "docs/ROLES_AND_PERMISSIONS.md",
         "docs/WEBHOOK_REPLAY_PROTECTION.md",
         "docs/RELEASE_NOTES_SIGNING.md",
         "docs/SECURITY_SCAN.md",

@@ -114,13 +114,16 @@ curl -s -b c.txt localhost:8080/api/plugins/hello/greet
     <tr><td><code>shutdown(self)</code></td><td>no</td><td>Close clients and stop background tasks.</td></tr>
   </table>
   <p>Import what you need from <strong><code>core</code></strong>:</p>
-<pre><code>from core import Base, get_db, require_role, require_auth, SessionLocal, settings
+<pre><code>from core import Base, get_db, require_role, require_read, require_auth, is_auditor, SessionLocal, settings
 from core import Change, ChangeApproval, Deployment, Plan      # domain models
 from core import get_opa_client                                # shared OPA client
 from core import register_framework, submit_evidence           # compliance core</code></pre>
   <p class="warn">Never <code>from main import ...</code> in a plugin. <code>main</code> imports the plugins, so that creates an import cycle, and your plugin can no longer be imported or tested without starting the whole app. <code>core</code> imports nothing from the application.</p>
-  <p>Roles, from lowest to highest, are <code>viewer</code>, <code>editor</code> and <code>admin</code>. <code>require_role("editor")</code> admits editors and admins.
+  <p>Roles, from lowest to highest, are <code>viewer</code>, <code>editor</code> and <code>admin</code>, plus <code>auditor</code>, which has a viewer's level
+    for everything that changes something. <code>require_role("editor")</code> admits editors and admins, never auditors.
     It returns the user as <code>{"username": ..., "role": ...}</code>. If you pass <code>require_role</code> a role that doesn't exist, it raises an error at startup.</p>
+  <p>Auditors read everything an admin reads. A route that only <em>reads</em> what admins may see uses <code>require_read("admin")</code>, which admits admins
+    and auditors. If it returns secrets, mask them when <code>is_auditor(user)</code>. See <a href="docs/roles-and-permissions.html">Roles and permissions</a>.</p>
 
   <h2 id="full">4. A real plugin: linking changes to tickets</h2>
   <p>This plugin lets editors attach an ITSM ticket (Jira, ServiceNow and so on) to a change. It stores the link in its own table, records each action in the audit log,

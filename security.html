@@ -36,6 +36,7 @@
     <strong>On this page</strong>
     <ol>
       <li><a href="#hardening">What's hardened</a></li>
+      <li><a href="#access">Who can see what: roles and auditors</a></li>
       <li><a href="#environments">Environments: <code>DIFFPLANE_ENV</code></a></li>
       <li><a href="#development">Running in development mode</a></li>
       <li><a href="#production-lock">The production lock: why it can't be undone</a></li>
@@ -69,6 +70,10 @@
       <code>scripts/audit_integrity.py</code>. Signed checkpoints are also written outside the database (<code>AUDIT_ANCHOR_FILE</code>; in
       production use WORM storage). A Postgres superuser who disables the triggers is detected, not prevented. See the
       <a href="docs/tamper-evident-ledger.html">tamper-evident ledger</a>.</li>
+    <li><strong>A signed record of every deployment.</strong> When a deployment finishes, Diffplane seals one ledger record: the commit, who
+      approved it, what ran where, the result and, for Terraform, the state versions before and after. Records are chained and signed with the
+      governance key, append-only like the audit log, and can be checked without Diffplane by <code>scripts/verify_deployment_record.py</code>.
+      Each record, or a whole period, exports to PDF for an audit. See the <a href="docs/help-deployment-ledger.html">deployment ledger</a>.</li>
   </ul>
 
   <h3>Configuration and runtime</h3>
@@ -82,6 +87,29 @@
     <li><strong>Images.</strong> Rebuilt from fresh bases with security updates applied. pip is removed from runtime images, OpenTofu is pinned and runs
       unprivileged, Trivy downloads are checksum-verified, and Ansible 15.1 runs on Python 3.14. The app image went from 50 fixable vulnerabilities to 0.</li>
   </ul>
+
+  <h2 id="access">Who can see what: roles and auditors</h2>
+  <p>Every API route declares the role it needs, and the server enforces it. The browser only hides what the server would refuse anyway.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Role</th><th>Reads</th><th>Changes</th></tr>
+    <tr><td style="white-space:nowrap"><code>viewer</code></td><td>Changes, deployments, the audit log, plugin pages</td><td>Nothing</td></tr>
+    <tr><td style="white-space:nowrap"><code>auditor</code></td><td>Everything an admin reads, with secrets masked</td><td>Nothing</td></tr>
+    <tr><td style="white-space:nowrap"><code>editor</code></td><td>A viewer's reads, plus Terraform resource attributes</td><td>Approve, deploy, ingest plans, open state transactions</td></tr>
+    <tr><td style="white-space:nowrap"><code>admin</code></td><td>Everything, secrets included</td><td>Everything, including settings</td></tr>
+  </table></div>
+  <ul>
+    <li><strong>Auditors read what admins read.</strong> They verify the audit log, the deployment ledger and the Terraform state ledger, export
+      deployment records as PDF, read the settings pages and the state backend's tokens, and download Terraform state. For anything that changes
+      something, an auditor is a viewer: <code>require_read("admin")</code> lets auditors read, and <code>require_role</code> never lets them write.</li>
+    <li><strong>Secrets never reach an auditor.</strong> Notification credentials show as <code>********</code>. In downloaded Terraform state,
+      every value Terraform marks sensitive, every sensitive output, the provider's private data and every field named like a secret
+      (<code>password</code>, <code>secret</code>, <code>token</code>, <code>private_key</code> and so on, but not <code>…_arn</code> or <code>…_id</code>)
+      is replaced by <code>***</code> on the server. The download is recorded in the audit log with the number of values masked.</li>
+    <li><strong>Several roles: the most powerful wins.</strong> An auditor who is also an editor can approve, so keep auditors in the
+      <code>auditor</code> role only.</li>
+  </ul>
+  <p>The exact routes, the complete masking rules and the tests that check them are in
+    <a href="docs/roles-and-permissions.html">Roles and permissions</a>.</p>
 
   <h2 id="environments">Environments: <code>DIFFPLANE_ENV</code></h2>
   <p><code>DIFFPLANE_ENV</code> says what kind of installation this is: <code>development</code>, <code>test</code>, <code>staging</code> or
