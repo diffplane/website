@@ -135,7 +135,7 @@
 <pre><code>$ curl -s localhost:8080/api/health
 {"status":"ok","environment":"development"}</code></pre>
   <p>Development mode exists so tests and fixtures can write approvals and deployment orders straight into the database, and so the stack
-    starts with the fixed secrets and demo users in the compose files. Those values are public: they're in the repository.</p>
+    starts with the fixed secrets and demo users in the compose file. Those values are public: they're in the repository.</p>
   <ul>
     <li><strong>Exercise the real signature checks locally:</strong> set <code>REQUIRE_GOVERNANCE_SIGNATURES=true</code>.</li>
     <li><strong>Helm:</strong> set <code>config.DIFFPLANE_ENV</code> (default <code>production</code>). The chart refuses to render an unknown value, the old
