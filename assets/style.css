@@ -236,6 +236,9 @@ footer.site a { color: var(--fg-2); }
   margin: 18px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em;
   text-transform: uppercase; color: var(--muted);
 }
+a.side-section-link { display: block; padding: 2px 0; border-radius: 4px; }
+a.side-section-link:hover { color: var(--fg); text-decoration: underline; }
+a.side-section-link.active { color: var(--accent-ink); }
 .side-item {
   position: relative; display: block; padding: 6px 10px 6px 14px; margin: 1px 0; border-radius: 6px;
   color: var(--fg-2); font-size: 13.5px; font-weight: 500; line-height: 1.4;

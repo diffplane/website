@@ -263,7 +263,15 @@ class Site:
         parts = ['<nav class="doc-sidebar" aria-label="Documentation">',
                  f'<a class="side-item{" active" if current is None else ""}" href="./">All documentation</a>']
         for name, entries in self.groups:
-            parts.append(f'<p class="side-section">{html.escape(name)}</p>')
+            # A section whose first page has the section's own name (Help: docs/HELP.md) gets
+            # its heading linked to that page instead of listing the page twice.
+            if entries and entries[0][1].strip().lower() == name.strip().lower():
+                rel = entries[0][0]
+                active = ' active" aria-current="page' if rel == current else ""
+                parts.append(f'<a class="side-section side-section-link{active}" href="{self.slugs[rel]}.html">{html.escape(name)}</a>')
+                entries = entries[1:]
+            else:
+                parts.append(f'<p class="side-section">{html.escape(name)}</p>')
             for rel, title in entries:
                 active = ' active" aria-current="page' if rel == current else ""
                 parts.append(f'<a class="side-item{active}" href="{self.slugs[rel]}.html">{html.escape(title)}</a>')
