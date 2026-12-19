@@ -37,6 +37,7 @@
     <ol>
       <li><a href="#hardening">What's hardened</a></li>
       <li><a href="#access">Who can see what: roles and auditors</a></li>
+      <li><a href="#runners">Where deployments run: governed runners</a></li>
       <li><a href="#environments">Environments: <code>DIFFPLANE_ENV</code></a></li>
       <li><a href="#development">Running in development mode</a></li>
       <li><a href="#production-lock">The production lock: why it can't be undone</a></li>
@@ -110,6 +111,29 @@
   </ul>
   <p>The exact routes, the complete masking rules and the tests that check them are in
     <a href="docs/roles-and-permissions.html">Roles and permissions</a>.</p>
+
+  <h2 id="runners">Where deployments run: governed runners</h2>
+  <p>OpenTofu, Ansible and Taskfile deployments run only on a <strong>runner two admins agreed on</strong>. GitLab can ask for a
+    deployment, but it holds no AWS credentials and cannot start a runner.</p>
+  <ul>
+    <li><strong>One container per deployment.</strong> For OpenTofu, Diffplane starts the approved image, pinned by its
+      <code>sha256</code> digest, on ECS Fargate or as a Kubernetes Job on EKS. It runs in private subnets with no public IP and stops
+      when the deployment ends. For Ansible, the runner is the datacenter's Receptor node, which receives signed work.</li>
+    <li><strong>No AWS keys anywhere.</strong> Diffplane's pod role can only assume one <em>launcher</em> role per account. That role can
+      run one task family in one cluster and pass two roles to ECS. The session is named after the deployment and carries the requester
+      as its source identity, so CloudTrail ties every call to a deployment and a person. The policies are published in full in the
+      guide.</li>
+    <li><strong>Four-eyes on the runner itself.</strong> The account, role, image digest and environment variables of a runner take effect
+      only when an admin other than the proposer approves them, and that decision is signed. A forged decision makes the runner
+      unusable; it never falls back to an older version.</li>
+    <li><strong>A private job channel.</strong> The container gets the approved commit and the state credentials from Diffplane, with a token
+      valid for that job only. The credentials and the token are removed from the log and deleted when the job ends. The exit code ECS or
+      Kubernetes reports decides the outcome, not the job's own report.</li>
+    <li><strong>Evidence.</strong> The signed deployment record names the runner version and both admins, the image digest, the task, the
+      AWS session and the hash of the code served. It is part of the PDF export.</li>
+  </ul>
+  <p>How to set it up, the IAM policies account by account, EKS RBAC and the SOC 2 control mapping:
+    <a href="docs/governed-runners.html">Governed runners</a>.</p>
 
   <h2 id="environments">Environments: <code>DIFFPLANE_ENV</code></h2>
   <p><code>DIFFPLANE_ENV</code> says what kind of installation this is: <code>development</code>, <code>test</code>, <code>staging</code> or
