@@ -123,6 +123,10 @@
       run one task family in one cluster and pass two roles to ECS. The session is named after the deployment and carries the requester
       as its source identity, so CloudTrail ties every call to a deployment and a person. The policies are published in full in the
       guide.</li>
+    <li><strong>Accounts fixed in the Helm release.</strong> The prod, staging and dev accounts, and the launcher role in each, are
+      listed in the Helm chart (<code>governedRunner.environments</code>), so adding one goes through the release's review. An admin
+      picks an environment in the UI but can never name a role. If an entry changes or is removed, its runners stop until a new version
+      is approved. Each environment also says which deployments may run there, so a staging deployment cannot reach production.</li>
     <li><strong>Four-eyes on the runner itself.</strong> The account, role, image digest and environment variables of a runner take effect
       only when an admin other than the proposer approves them, and that decision is signed. A forged decision makes the runner
       unusable; it never falls back to an older version.</li>
