@@ -51,6 +51,7 @@
 <a class="side-item" href="audit-log.html">Audit Log System</a>
 <a class="side-item" href="tamper-evident-ledger.html">Tamper-Evident Ledger</a>
 <a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
+<a class="side-item" href="governed-runners.html">Governed runners</a>
 <a class="side-item" href="webhook-replay-protection.html">Webhook Replay Protection</a>
 <a class="side-item" href="release-notes-signing.html">Signed Release Notes</a>
 <a class="side-item" href="security-scan.html">Security Scan Plugin</a>
@@ -109,38 +110,66 @@
 </li>
 </ol>
 <h2 id="getting-access-tokens">Getting Access Tokens</h2>
-<h3 id="admin-user-alice">Admin User (alice)</h3>
-<pre><code class="language-bash">TOKEN=$(curl -s -X POST 'http://localhost:8180/realms/diffplane/protocol/openid-connect/token' \
-  -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'username=alice' \
-  -d 'password=admin123' \
-  -d 'grant_type=password' \
-  -d 'client_id=diffplane-api' \
-  | jq -r '.access_token')
-
-echo &quot;Admin Token: $TOKEN&quot;
+<p>The setup script creates the same users as the local accounts in <code>docker-compose.yml</code>,
+with the same passwords and roles. They are for local use only: Diffplane refuses these
+passwords in production.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Username</th>
+<th>Password</th>
+<th>Keycloak realm role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>admin</code></td>
+<td><code>adminpass</code></td>
+<td>admin</td>
+</tr>
+<tr>
+<td><code>editor</code></td>
+<td><code>editorpass</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>reviewer</code></td>
+<td><code>reviewerpass</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>approver</code></td>
+<td><code>approverpass</code></td>
+<td>editor</td>
+</tr>
+<tr>
+<td><code>viewer</code></td>
+<td><code>viewpass</code></td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>auditor</code></td>
+<td><code>auditorpass</code></td>
+<td>auditor</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>diffplane-api</code> is a confidential client: a token request needs its secret, which
+Keycloak generates. The setup script prints it at the end; export it first:</p>
+<pre><code class="language-bash">export CLIENT_SECRET=...   # &quot;Client secret:&quot; from setup-keycloak.sh
 </code></pre>
-<h3 id="editor-user-bob">Editor User (bob)</h3>
-<pre><code class="language-bash">TOKEN=$(curl -s -X POST 'http://localhost:8180/realms/diffplane/protocol/openid-connect/token' \
+<p>A token for any of them:</p>
+<pre><code class="language-bash">USER=auditor PASS=auditorpass
+TOKEN=$(curl -s -X POST 'http://localhost:8180/realms/diffplane/protocol/openid-connect/token' \
   -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'username=bob' \
-  -d 'password=editor123' \
+  -d &quot;username=$USER&quot; \
+  -d &quot;password=$PASS&quot; \
   -d 'grant_type=password' \
   -d 'client_id=diffplane-api' \
+  -d &quot;client_secret=$CLIENT_SECRET&quot; \
   | jq -r '.access_token')
 
-echo &quot;Editor Token: $TOKEN&quot;
-</code></pre>
-<h3 id="viewer-user-charlie">Viewer User (charlie)</h3>
-<pre><code class="language-bash">TOKEN=$(curl -s -X POST 'http://localhost:8180/realms/diffplane/protocol/openid-connect/token' \
-  -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'username=charlie' \
-  -d 'password=viewer123' \
-  -d 'grant_type=password' \
-  -d 'client_id=diffplane-api' \
-  | jq -r '.access_token')
-
-echo &quot;Viewer Token: $TOKEN&quot;
+echo &quot;Token: $TOKEN&quot;
 </code></pre>
 <h2 id="using-tokens-with-api-requests">Using Tokens with API Requests</h2>
 <h3 id="roles">Roles</h3>
@@ -199,8 +228,8 @@ echo $TOKEN | cut -d'.' -f2 | base64 -d 2&gt;/dev/null | jq .
   &quot;sub&quot;: &quot;f47ac10b-58cc-4372-a567-0e02b2c3d479&quot;,
   &quot;typ&quot;: &quot;Bearer&quot;,
   &quot;azp&quot;: &quot;diffplane-api&quot;,
-  &quot;preferred_username&quot;: &quot;alice&quot;,
-  &quot;email&quot;: &quot;alice@diffplane.local&quot;,
+  &quot;preferred_username&quot;: &quot;admin&quot;,
+  &quot;email&quot;: &quot;admin@diffplane.local&quot;,
   &quot;name&quot;: &quot;Alice Admin&quot;,
   &quot;realm_access&quot;: {
     &quot;roles&quot;: [&quot;admin&quot;]
@@ -275,10 +304,11 @@ curl -s http://localhost:8080/api/changes \
 <p>If you get 401 errors, your token may have expired. Request a new one:</p>
 <pre><code class="language-bash">TOKEN=$(curl -s -X POST 'http://localhost:8180/realms/diffplane/protocol/openid-connect/token' \
   -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'username=alice' \
-  -d 'password=admin123' \
+  -d 'username=admin' \
+  -d 'password=adminpass' \
   -d 'grant_type=password' \
   -d 'client_id=diffplane-api' \
+  -d &quot;client_secret=$CLIENT_SECRET&quot; \
   | jq -r '.access_token')
 </code></pre>
 <h3 id="invalid-token">Invalid Token</h3>
@@ -286,7 +316,8 @@ curl -s http://localhost:8080/api/changes \
 <pre><code class="language-bash">curl -s -X POST &quot;http://localhost:8180/realms/diffplane/protocol/openid-connect/token/introspect&quot; \
   -H &quot;Content-Type: application/x-www-form-urlencoded&quot; \
   -d &quot;token=$TOKEN&quot; \
-  -d &quot;client_id=diffplane-api&quot;
+  -d &quot;client_id=diffplane-api&quot; \
+  -d &quot;client_secret=$CLIENT_SECRET&quot;
 </code></pre>
 <h3 id="keycloak-not-ready">Keycloak Not Ready</h3>
 <p>Ensure Keycloak is healthy:</p>

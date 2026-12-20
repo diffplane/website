@@ -51,6 +51,7 @@
 <a class="side-item" href="audit-log.html">Audit Log System</a>
 <a class="side-item" href="tamper-evident-ledger.html">Tamper-Evident Ledger</a>
 <a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
+<a class="side-item" href="governed-runners.html">Governed runners</a>
 <a class="side-item" href="webhook-replay-protection.html">Webhook Replay Protection</a>
 <a class="side-item" href="release-notes-signing.html">Signed Release Notes</a>
 <a class="side-item" href="security-scan.html">Security Scan Plugin</a>
@@ -287,14 +288,16 @@ Ansible Playbook
 <p><strong>With Keycloak (<code>AUTH_MODE=keycloak</code> or <code>hybrid</code>)</strong> — the realm must exist first.
 It is not created by <code>docker compose up</code>; run <code>scripts/setup-keycloak.sh</code>, which also
 creates the <code>alice</code> / <code>bob</code> / <code>charlie</code> users:</p>
-<pre><code class="language-bash">scripts/setup-keycloak.sh
+<pre><code class="language-bash">scripts/setup-keycloak.sh          # prints the client secret
+export CLIENT_SECRET=...           # &quot;Client secret:&quot; from the script
 
 TOKEN=$(curl -s -X POST 'http://localhost:8180/realms/diffplane/protocol/openid-connect/token' \
   -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'username=alice' \
-  -d 'password=admin123' \
+  -d 'username=admin' \
+  -d 'password=adminpass' \
   -d 'grant_type=password' \
-  -d 'client_id=diffplane-api' | jq -r '.access_token')
+  -d 'client_id=diffplane-api' \
+  -d &quot;client_secret=$CLIENT_SECRET&quot; | jq -r '.access_token')
 
 # then pass -H &quot;Authorization: Bearer $TOKEN&quot; instead of -b cookies.txt
 </code></pre>

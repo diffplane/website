@@ -51,6 +51,7 @@
 <a class="side-item" href="audit-log.html">Audit Log System</a>
 <a class="side-item" href="tamper-evident-ledger.html">Tamper-Evident Ledger</a>
 <a class="side-item active" aria-current="page" href="roles-and-permissions.html">Roles and permissions</a>
+<a class="side-item" href="governed-runners.html">Governed runners</a>
 <a class="side-item" href="webhook-replay-protection.html">Webhook Replay Protection</a>
 <a class="side-item" href="release-notes-signing.html">Signed Release Notes</a>
 <a class="side-item" href="security-scan.html">Security Scan Plugin</a>
@@ -201,7 +202,14 @@ read. A route that changes anything uses <code>require_role</code>.</li>
 <p>Auditors also read the resource attributes of the state backend
 (<code>GET …/workspaces/{name}/resources?attributes=true</code>), which viewers may not, with the
 same masking as downloads.</p>
-<p>Every other read is open to viewers, and therefore to auditors.</p>
+<p>Every other read is open to viewers, and therefore to auditors. That includes the
+governed runners (<code>GET /api/plugins/governed_runner/runners</code> and
+<code>GET /api/plugins/governed_runner/launches/{id}</code>): every runner version, who proposed
+and approved it, and every launch with its log (secrets removed before it is stored).
+Runner definitions hold no secrets, so nothing there is masked
+(<a href="governed-runners.html#secrets">Governed runners</a>). Proposing, approving, testing AWS
+access and pinning images are admin-only; a runner version takes effect only when an
+admin other than its proposer approves it.</p>
 <h2 id="what-auditors-see-in-place-of-secrets">What auditors see in place of secrets</h2>
 <p>An auditor reads what an admin reads, except Diffplane's own credentials and the
 secrets in Terraform state. Those appear as <code>***</code>, or <code>********</code> in the notification
@@ -227,10 +235,13 @@ access_key|credential|connection_string|kubeconfig|client_key|key_material|
 private_data|signing_key
 </code></pre>
 <p>(case ignored) is masked too, unless the name ends in one of
-<code>_arn _arns _id _ids _name _names _type _types _version _versions _length _count _enabled _ttl _path _paths _url _algorithm _expiration _expires _rotation _policy</code>.
+<code>_arn _arns _id _ids _name _names _type _types _version _versions _length _count _enabled _ttl _path _paths _url _algorithm _expiration _expires _rotation _policy _status _stages</code>.
 Those name or describe a secret without holding it: <code>master_user_secret_arn</code>,
 <code>kms_key_id</code> and <code>password_length</code> stay readable, <code>password</code>, <code>client_secret</code> and
-<code>private_key_pem</code> do not.</p>
+<code>private_key_pem</code> do not. A field named like a secret that holds a nested block,
+such as RDS's <code>master_user_secret</code> (the secret's ARN, KMS key and status), is not
+masked whole: each field inside it is judged by the same rules. One holding a
+value or a list of values is masked.</p>
 </li>
 <li>
 <p><strong>Provider private data:</strong> each instance's <code>private</code> field, which is opaque and may

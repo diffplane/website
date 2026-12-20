@@ -51,6 +51,7 @@
 <a class="side-item" href="audit-log.html">Audit Log System</a>
 <a class="side-item" href="tamper-evident-ledger.html">Tamper-Evident Ledger</a>
 <a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
+<a class="side-item" href="governed-runners.html">Governed runners</a>
 <a class="side-item" href="webhook-replay-protection.html">Webhook Replay Protection</a>
 <a class="side-item" href="release-notes-signing.html">Signed Release Notes</a>
 <a class="side-item" href="security-scan.html">Security Scan Plugin</a>
@@ -258,6 +259,11 @@ python -c &quot;import sys, services.deployment; print('main' in sys.modules)&qu
 <td>integration</td>
 </tr>
 <tr>
+<td>Governed runners: OpenTofu containers per deployment on ECS/EKS, Receptor runners for Ansible, defined four-eyes (<a href="governed-runners.html">guide</a>)</td>
+<td><code>plugins/governed_runner/</code></td>
+<td>unit (fake AWS)</td>
+</tr>
+<tr>
 <td>OpenTofu state diffing</td>
 <td><code>plugins/tfstate_parser/</code></td>
 <td>integration</td>
@@ -361,6 +367,11 @@ under <code>disabled</code>. Discovery failures are reported at <code>ERROR</cod
 <td><code>github_actions</code></td>
 <td><code>/api/plugins/github_actions</code></td>
 <td><code>github_connections</code>, <code>github_repositories</code>, <code>github_workflow_runs</code>, <code>github_workflow_jobs</code></td>
+</tr>
+<tr>
+<td><code>governed_runner</code></td>
+<td><code>/api/plugins/governed_runner</code></td>
+<td><code>runner_proposals</code>, <code>runner_decisions</code> (append-only), <code>runner_launches</code></td>
 </tr>
 <tr>
 <td><code>gitlab_cicd</code></td>

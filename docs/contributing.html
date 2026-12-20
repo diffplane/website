@@ -51,6 +51,7 @@
 <a class="side-item" href="audit-log.html">Audit Log System</a>
 <a class="side-item" href="tamper-evident-ledger.html">Tamper-Evident Ledger</a>
 <a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
+<a class="side-item" href="governed-runners.html">Governed runners</a>
 <a class="side-item" href="webhook-replay-protection.html">Webhook Replay Protection</a>
 <a class="side-item" href="release-notes-signing.html">Signed Release Notes</a>
 <a class="side-item" href="security-scan.html">Security Scan Plugin</a>
@@ -135,7 +136,9 @@ opa test policies -v                                # Rego policy tests
 pip-audit -r requirements.txt -r requirements-dev.txt   # must report no known vulnerabilities
 </code></pre>
 <p>Against a running stack:</p>
-<pre><code class="language-bash">SMOKE_BASE_URL=http://localhost:8080 python scripts/smoke_test.py   # integration suite
+<pre><code class="language-bash">docker compose cp tests/fixtures app:/tmp/diffplane-test-fixtures   # test data
+docker compose exec -T -w /app app env SMOKE_BASE_URL=http://localhost:8080 \
+  SMOKE_FIXTURES=/tmp/diffplane-test-fixtures python scripts/smoke_test.py   # integration suite
 npx playwright test --project=chromium                              # browser tests
 </code></pre>
 <p>New behaviour needs a test. A bug fix should come with a test that fails without it.</p>

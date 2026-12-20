@@ -51,6 +51,7 @@
 <a class="side-item" href="audit-log.html">Audit Log System</a>
 <a class="side-item" href="tamper-evident-ledger.html">Tamper-Evident Ledger</a>
 <a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
+<a class="side-item" href="governed-runners.html">Governed runners</a>
 <a class="side-item" href="webhook-replay-protection.html">Webhook Replay Protection</a>
 <a class="side-item" href="release-notes-signing.html">Signed Release Notes</a>
 <a class="side-item" href="security-scan.html">Security Scan Plugin</a>
@@ -192,6 +193,11 @@ and the controller exits on startup. The plugin talks to the <code>argocd-server
 <td><code>viewpass</code></td>
 <td>viewer</td>
 </tr>
+<tr>
+<td><code>auditor</code></td>
+<td><code>auditorpass</code></td>
+<td>auditor</td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="roles">Roles</h3>
@@ -229,7 +235,7 @@ The exact rules, routes and masking are in <a href="roles-and-permissions.html">
 <p>These come from <code>BASIC_AUTH_USERS</code> in the compose file; the application itself has
 no built-in users. The default <code>AUTH_MODE</code> is <code>basic</code>, so the app serves its own login
 form — you are <strong>not</strong> redirected to Keycloak.</p>
-<p>The compose files set <code>DIFFPLANE_ENV=DEV</code>. Anything but <code>PRODUCTION</code> (or no value at all)
+<p>The compose file sets <code>DIFFPLANE_ENV=DEV</code>. Anything but <code>PRODUCTION</code> (or no value at all)
 is development mode, which lets the app start with these passwords and the fixed
 development secrets, and accept unsigned approvals and deployment orders. A
 <strong>DEVELOPMENT MODE!</strong> banner across the UI says so, and links to a page listing what

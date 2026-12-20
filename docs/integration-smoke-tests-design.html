@@ -51,6 +51,7 @@
 <a class="side-item" href="audit-log.html">Audit Log System</a>
 <a class="side-item" href="tamper-evident-ledger.html">Tamper-Evident Ledger</a>
 <a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
+<a class="side-item" href="governed-runners.html">Governed runners</a>
 <a class="side-item" href="webhook-replay-protection.html">Webhook Replay Protection</a>
 <a class="side-item" href="release-notes-signing.html">Signed Release Notes</a>
 <a class="side-item" href="security-scan.html">Security Scan Plugin</a>
@@ -138,8 +139,23 @@
 docker compose up -d --build
 </code></pre>
 <h3 id="2-execute-the-smoke-test-script">2. Execute the smoke test script</h3>
-<pre><code class="language-bash">python3 scripts/smoke_test.py
+<p>It runs inside the app container, like in CI. Its test data (<code>tests/fixtures</code>) is
+copied in first, because the image leaves <code>tests/</code> out:</p>
+<pre><code class="language-bash">docker compose cp tests/fixtures app:/tmp/diffplane-test-fixtures
+docker compose exec -T -w /app app env SMOKE_BASE_URL=http://localhost:8080 \
+  SMOKE_FIXTURES=/tmp/diffplane-test-fixtures python scripts/smoke_test.py
 </code></pre>
+<p>Besides the core workflow, it checks with that data:</p>
+<ul>
+<li><strong>The auditor role</strong> (<code>auditor</code> / <code>auditorpass</code>): it verifies and exports what admins do, and is refused every change.</li>
+<li><strong>Terraform state masking:</strong> every state in <code>tests/fixtures/tfstate</code> is written through the
+real http backend as Terraform writes it. Admins download it as stored; the auditor's copy
+contains none of the fixture's secrets and all of its other values.</li>
+<li><strong>GitLab merge requests</strong> from a fake GitLab (<code>scripts/fake_gitlab.py</code>, serving
+<code>tests/fixtures/gitlab/release_project.json</code> on localhost inside the container): Diffplane
+connects, lists the merge requests, turns the release branch into a change, counts the
+GitLab approvals of the mapped editor and reviewer, and refuses the auditor's.</li>
+</ul>
 <hr />
 <h2 id="4-verification-output">4. Verification Output</h2>
 <p>A successful smoke test run yields the following execution summary:</p>

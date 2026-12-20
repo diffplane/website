@@ -51,6 +51,7 @@
 <a class="side-item" href="audit-log.html">Audit Log System</a>
 <a class="side-item active" aria-current="page" href="tamper-evident-ledger.html">Tamper-Evident Ledger</a>
 <a class="side-item" href="roles-and-permissions.html">Roles and permissions</a>
+<a class="side-item" href="governed-runners.html">Governed runners</a>
 <a class="side-item" href="webhook-replay-protection.html">Webhook Replay Protection</a>
 <a class="side-item" href="release-notes-signing.html">Signed Release Notes</a>
 <a class="side-item" href="security-scan.html">Security Scan Plugin</a>
@@ -522,7 +523,7 @@ ever exercised on untampered data proves nothing.</p>
 <h2 id="10-environments-development-features-and-the-production-lock">10. Environments: development features and the production lock</h2>
 <p><code>DIFFPLANE_ENV=PRODUCTION</code> (any case) turns development features off.
 <strong>Any other value, or none, is development mode</strong> -- so every production
-installation must set <code>PRODUCTION</code>. The Helm chart does by default; the compose files set
+installation must set <code>PRODUCTION</code>. The Helm chart does by default; the compose file sets
 <code>DEV</code>.</p>
 <div class="table-wrap"><table>
 <thead>
