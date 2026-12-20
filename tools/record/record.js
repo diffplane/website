@@ -471,6 +471,10 @@ const CLIPS = {
   async 'audit-verify'(R) { await terminal(R, 'audit-verify', { brand: 'diffplane · audit ledger', holdMs: 2400 }); },
   async 'secret-rotation'(R) { await terminal(R, 'secret-rotation', { brand: 'diffplane · secrets', holdMs: 2600 }); },
   async 'receptor-node'(R) { await terminal(R, 'receptor-node', { brand: 'diffplane · receptor mesh', holdMs: 2600 }); },
+  // Merged to main is not deployed: the main pipeline's deploy job during a code freeze,
+  // then the same job after it (capture merge-freeze first; merge-deploy waits for its end).
+  async 'merge-freeze'(R) { await terminal(R, 'merge-freeze', { footer: 'gitlab', brand: 'merge to main · GitLab CI → Diffplane', prompt: '$', holdMs: 3000 }); },
+  async 'merge-deploy'(R) { await terminal(R, 'merge-deploy', { footer: 'gitlab', brand: 'merge to main · GitLab CI → Diffplane', prompt: '$', holdMs: 3000 }); },
 };
 
 const PLAN_CDN = `OpenTofu will perform the following actions:

@@ -22,6 +22,11 @@ DIFFPLANE_URL=http://localhost:8090 python3 "$DIFFPLANE_REPO/examples/gitlab-ci-
 # 3. Terminal clips: runs the GitLab CI jobs (which the UI clips then show) and the API
 #    calls, and keeps their real output in terminal/<clip>.json. gitlab-ci-job first.
 python3 terminal/capture.py gitlab-ci-job      # also secret-rotation receptor-node audit-verify
+#    The merge clips: a code freeze (OPA data in .opa-data, ending FREEZE_MINUTES later,
+#    default 6) refuses the main pipeline's deploy job; merge-deploy waits for the end
+#    of the freeze and runs the same job again. Before gitlab-ci-job, which deploys the
+#    same commit.
+python3 terminal/capture.py merge-freeze && python3 terminal/capture.py merge-deploy
 
 # 4. Save that state: clips that change data (approval, approvals, plan, deploy, ledger)
 #    start from it again with ./snapshot.sh restore.
@@ -29,7 +34,7 @@ python3 terminal/capture.py gitlab-ci-job      # also secret-rotation receptor-n
 
 # 5. Record (npm i @playwright/test; needs ffmpeg)
 for c in approval approvals security plan tfstate policy facts dev-mode deploy \
-         gitlab-ci-deploy ledger gitlab-ci-job audit-verify secret-rotation receptor-node; do
+         gitlab-ci-deploy ledger gitlab-ci-job merge-freeze merge-deploy audit-verify secret-rotation receptor-node; do
     node record.js $c ../../assets/media
 done
 ./stack.sh down          # removes the stack and its volumes

@@ -55,7 +55,7 @@ function styleLine(line) {
 
 function scroll() { out.scrollTop = out.scrollHeight; }
 
-// steps: [{title, cmd, output, exit}], opts: {brand, prompt, footer: 'gitlab'|'shell', lineMs, typeMs, holdMs}
+// steps: [{title, cmd, output, exit, footer?}], opts: {brand, prompt, footer: 'gitlab'|'shell', lineMs, typeMs, holdMs}
 window.play = async function (steps, opts = {}) {
   document.getElementById('brand').textContent = opts.brand || '';
   const prompt = opts.prompt || '$';
@@ -78,7 +78,8 @@ window.play = async function (steps, opts = {}) {
       scroll();
       await sleep(/^diffplane: |^▾ /.test(line) ? 380 : lineMs);
     }
-    if (opts.footer === 'gitlab') {
+    // A step may set its own footer (e.g. 'none' for a command run outside the job).
+    if ((step.footer || opts.footer) === 'gitlab') {
       out.insertAdjacentHTML('beforeend', step.exit === 0
         ? '\n<span class="ok">Job succeeded</span>\n'
         : `\n<span class="bad">ERROR: Job failed: exit code ${step.exit}</span>\n`);

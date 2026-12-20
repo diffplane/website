@@ -17,6 +17,7 @@ case "${1:-}" in
             "$repo/scripts/receptor-pki.sh" "$here/.pki" --controller-dns receptor-node-01
     fi
     chmod -R a+rX "$here/.pki"
+    mkdir -p "$here/.opa-data"
     dc up -d --build --wait ;;
   down) dc down -v ;;
   *) dc "$@" ;;
