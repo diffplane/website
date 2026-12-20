@@ -206,6 +206,7 @@
             <li>Auditors can verify from another machine, with a read-only login</li>
             <li>Every deployment gets a signed ledger record, exportable to PDF for audits</li>
             <li>An <code>auditor</code> role reads everything an admin reads, with secrets masked, and changes nothing</li>
+            <li>Deployments run only on runners two admins approved: an OpenTofu container per deployment on ECS or EKS, with no AWS keys anywhere</li>
           </ul>
         </div>
         <div class="shot">
@@ -266,7 +267,9 @@ curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
             <tr><td><code>admin</code></td><td><code>adminpass</code></td><td>admin</td></tr>
             <tr><td><code>editor</code></td><td><code>editorpass</code></td><td>editor</td></tr>
             <tr><td><code>reviewer</code></td><td><code>reviewerpass</code></td><td>editor</td></tr>
+            <tr><td><code>approver</code></td><td><code>approverpass</code></td><td>editor</td></tr>
             <tr><td><code>viewer</code></td><td><code>viewpass</code></td><td>viewer</td></tr>
+            <tr><td><code>auditor</code></td><td><code>auditorpass</code></td><td>auditor (reads everything, secrets masked, changes nothing)</td></tr>
           </table></div>
         </div>
         <div>
