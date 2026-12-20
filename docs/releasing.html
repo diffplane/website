@@ -192,12 +192,20 @@ git push origin v0.6.0
 <ul>
 <li><strong>Before the images are pushed</strong> (CI or the version check): fix it on <code>main</code>, delete
 the tag (<code>git push --delete origin v0.6.0 &amp;&amp; git tag -d v0.6.0</code>) and tag again.</li>
-<li><strong>After the images are pushed:</strong> do not reuse the version. Bump to the next patch
+<li><strong>A step failed for a reason outside the code</strong> (a setting, a permission, a runner
+problem), and no release or chart was published yet: fix the setting and use <strong>Re-run
+failed jobs</strong> on the same run. The tag stays; images already pushed are pushed again.</li>
+<li><strong>The code needs a fix after the images are pushed,</strong> or after the release is out:
+do not reuse the version. Bump to the next patch
 version (<code>0.6.1</code>) with its own <code>CHANGELOG.md</code> section and release that. Published
 chart versions are immutable, and an image tag that someone may already have pulled
 must not change.</li>
 </ul>
 <h2 id="once-for-a-new-organization">Once, for a new organization</h2>
+<p>Build provenance attestations need a <strong>public repository</strong> on GitHub's free plan
+(a private one needs a paid plan): otherwise the image jobs fail at
+<code>attest-build-provenance</code> with &quot;Feature not available for the … organization&quot;, after
+the image is pushed. Make the repository public before the first tag.</p>
 <p>GitHub creates the packages as private on their first push. To let anyone pull them,
 open each package under the organization's <strong>Packages</strong> tab: <code>diffplane</code>,
 <code>trivy-scanner</code>, <code>receptor</code> and <code>charts/diffplane</code>. In <strong>Package settings → Danger
