@@ -51,7 +51,7 @@ python -m http.server 8000                 # open http://localhost:8000
 
 ```
 push to diffplane/diffplane main
-  └─ CI (unit, checks, secrets, minimal stack, integration) all green
+  └─ CI (unit, checks, secrets, integration) all green
        └─ job "website": checks out this repo, runs build.py, commits docs/,
           pushes here as github-actions[bot]
             └─ this repo's pages.yml deploys to GitHub Pages: diffplane.dev

@@ -109,8 +109,7 @@ see the <a href="plugin-development-guide.html">Plugin Development Guide</a>.</l
 </ul>
 <h2 id="development-setup">Development setup</h2>
 <h3 id="with-docker-closest-to-production">With Docker (closest to production)</h3>
-<pre><code class="language-bash">docker compose -f docker-compose.minimal.yml up -d --build   # app, Postgres, OPA
-docker compose up -d --build                                  # full stack
+<pre><code class="language-bash">docker compose up -d --build
 </code></pre>
 <p>Python code is baked into the image, so rebuild the <code>app</code> service after changing it.
 <code>web/</code> and <code>policies/</code> are bind-mounted and take effect immediately.</p>
@@ -125,7 +124,7 @@ export COOKIE_SECURE=false
 python migrate.py
 uvicorn main:app --reload --port 8080
 </code></pre>
-<p>For login users, copy <code>BASIC_AUTH_USERS</code> from <code>docker-compose.minimal.yml</code>. For
+<p>For login users, copy <code>BASIC_AUTH_USERS</code> from <code>docker-compose.yml</code>. For
 policy decisions, run OPA with <code>opa run --server --watch policies</code> and set
 <code>OPA_SERVER=http://localhost:8181</code>.</p>
 <h2 id="tests">Tests</h2>

@@ -39,7 +39,7 @@
         <a class="btn" href="#quick-start">Get started</a>
         <a class="btn secondary" href="https://github.com/diffplane/diffplane">View on GitHub</a>
       </p>
-      <div class="cmd"><span>$</span> docker compose -f docker-compose.minimal.yml up -d --build</div>
+      <div class="cmd"><span>$</span> docker compose up -d --build</div>
 
       <div class="window">
         <div class="bar"><i></i><i></i><i></i><span>localhost:8080</span></div>
@@ -244,18 +244,23 @@
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">Quick start</span>
-        <h2>Running in a minute</h2>
+        <h2>Running in a few minutes</h2>
         <p>You need Docker Engine 20.10+ and Docker Compose v2.</p>
       </div>
       <div class="quick">
         <div>
-          <h3>Try it: app, database and OPA</h3>
+          <h3>Try it</h3>
 <pre><code>git clone https://github.com/diffplane/diffplane.git
 cd diffplane
-docker compose -f docker-compose.minimal.yml up -d --build</code></pre>
+cp .env.example .env
+python3 -c "import secrets; print('SESSION_SECRET=' + secrets.token_urlsafe(48))" &gt;&gt; .env
+docker compose up -d --build
+
+# wait until it reports "ready"
+curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
           <p>Open <strong>http://localhost:8080</strong> and sign in as <code>admin</code> / <code>adminpass</code>. Submit a change,
             look at its policy decision and risk score, approve it as <code>editor</code> and then as <code>reviewer</code>, and read the audit trail.
-            Stop it with <code>docker compose -f docker-compose.minimal.yml down -v</code>.</p>
+            Stop it with <code>docker compose down -v</code>.</p>
           <div class="table-wrap"><table>
             <tr><th>Username</th><th>Password</th><th>Role</th></tr>
             <tr><td><code>admin</code></td><td><code>adminpass</code></td><td>admin</td></tr>
@@ -265,17 +270,12 @@ docker compose -f docker-compose.minimal.yml up -d --build</code></pre>
           </table></div>
         </div>
         <div>
-          <h3>Full stack</h3>
-          <p>Adds Keycloak, Receptor, an OpenTofu executor, an ArgoCD mock, the Trivy scanner and a local AWS Secrets Manager.</p>
-<pre><code>cp .env.example .env
-python3 -c "import secrets; print('SESSION_SECRET=' + secrets.token_urlsafe(48))" &gt;&gt; .env
-docker compose up -d --build
-
-# wait until it reports "ready"
-curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
+          <h3>What it starts</h3>
+          <p>The app, Postgres and OPA, with Keycloak, Receptor, an OpenTofu executor, an ArgoCD mock, the Trivy scanner and a
+            local AWS Secrets Manager. The first build takes a few minutes.</p>
           <h3>Kubernetes</h3>
           <p>A Helm chart lives in <code>deploy/helm/diffplane</code> in the main repository.</p>
-          <p class="warn">The compose files start a <strong>development</strong> installation: fixed secrets, demo users, and unsigned
+          <p class="warn">The compose file starts a <strong>development</strong> installation: fixed secrets, demo users, and unsigned
             approvals are accepted. Never point it at production data. <a href="security.html#environments">Development mode and the production lock</a>.</p>
         </div>
       </div>

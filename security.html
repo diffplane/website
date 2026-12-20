@@ -128,10 +128,8 @@
     <code>DIFFPLANE_ALLOW_INSECURE_DEV_DEFAULTS</code>; if the old variable is set at all, the app refuses to start and points to the new one.</p>
 
   <h2 id="development">Running in development mode</h2>
-  <p>Both compose files set <code>DIFFPLANE_ENV=development</code>, so the quick start just works:</p>
-<pre><code>docker compose -f docker-compose.minimal.yml up -d --build   # app, Postgres, OPA
-# or
-docker compose up -d --build                                  # full stack</code></pre>
+  <p>The compose file sets <code>DIFFPLANE_ENV=development</code>, so the quick start just works:</p>
+<pre><code>docker compose up -d --build</code></pre>
   <p>You'll see an orange banner across the UI, <em>"DEVELOPMENT installation, not production: unsigned approvals and deployments are accepted
     here"</em>, and the log warns about each insecure default it accepted:</p>
 <pre><code>$ curl -s localhost:8080/api/health

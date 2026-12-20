@@ -124,8 +124,8 @@ aim for no more than 90 days.</p>
 configuration in <code>docker-compose.yml</code> as it would be used in production.</p>
 <p>Out of scope:</p>
 <ul>
-<li>The fixed development secrets and demo users in <code>docker-compose.yml</code> and
-<code>docker-compose.minimal.yml</code>. They are documented as local-only, and the app
+<li>The fixed development secrets and demo users in <code>docker-compose.yml</code>. They are
+documented as local-only, and the app
 refuses to start with them in production (<code>DIFFPLANE_ENV=PRODUCTION</code>).</li>
 <li>Development features on an installation without <code>DIFFPLANE_ENV=PRODUCTION</code> (any other
 value, or none): unsigned approvals and deployment orders are accepted there by
