@@ -160,6 +160,10 @@ alembic upgrade head
 <li>Explain <em>why</em> in the description, not only what.</li>
 <li>Update the docs that describe the behaviour you changed. <code>verify_docs.py</code> checks
 links and snippets, but not whether the prose is still true.</li>
+<li>Draw diagrams in the docs as text in a code block. diffplane.dev publishes <code>docs/</code>,
+the plugin, example and Helm READMEs, <code>SECURITY.md</code> and this file, and shows code
+blocks as they are; it does not run Mermaid. Mermaid is fine in <code>README.md</code>, which
+only GitHub renders (<code>tests/unit/test_published_docs.py</code> checks this).</li>
 <li>Security-relevant defaults (fail-closed policy, signed webhooks, CORS allowlist,
 author cannot approve) are deliberate. Changing one needs a clear reason in the PR.</li>
 </ul>

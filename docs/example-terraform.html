@@ -149,16 +149,24 @@ but the executor's <code>tofu apply</code> goes on. The worker that takes the de
 sends the same request again. So the worker sends
 <code>idempotency_key: &quot;&lt;deployment id&gt;:&lt;command&gt;&quot;</code> with every run, and the executor runs an
 apply or destroy only once per key:</p>
-<pre><code class="language-mermaid">sequenceDiagram
-    participant A as Worker A
-    participant E as Executor
-    participant B as Worker B
-    A-&gt;&gt;E: apply, idempotency_key dep-42:apply
-    Note over E: tofu apply starts
-    Note over A: lease lost: stops waiting,&lt;br/&gt;drops the connection
-    B-&gt;&gt;E: apply, idempotency_key dep-42:apply&lt;br/&gt;(took the deployment over)
-    Note over E: same key, same request:&lt;br/&gt;no second apply
-    E--&gt;&gt;B: the first run's result, &quot;repeated&quot;: true
+<pre><code class="language-text"> Worker A                         Executor                          Worker B
+    │                                │                                 │
+    │  apply                         │                                 │
+    │  idempotency_key dep-42:apply  │                                 │
+    ├───────────────────────────────►│  tofu apply starts              │
+    │                                │                                 │
+    ✗  lease lost: stops waiting,    │                                 │
+       drops the connection          │                                 │
+                                     │  apply                          │
+                                     │  idempotency_key dep-42:apply   │
+                                     │◄────────────────────────────────┤  took the
+                                     │                                 │  deployment over
+                                     │  same key, same request:        │
+                                     │  no second apply                │
+                                     │                                 │
+                                     │  the first run's result,        │
+                                     │  &quot;repeated&quot;: true               │
+                                     ├────────────────────────────────►│
 </code></pre>
 <ul>
 <li>The request must match the first one in command, working directory, workspace and
