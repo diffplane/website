@@ -131,9 +131,12 @@ reviewed commit. (Diffplane's own import API is off by default -- see
 <p>Data changes policy outcomes just as much as Rego does, so treat it the same way:
 keep it in version control (a <code>data.json</code> under <code>/policies</code>) rather than pushing it
 ad hoc. For a local experiment:</p>
-<pre><code class="language-bash">curl -X PUT -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/freeze_periods \
-  -d '[&quot;2026-12-24&quot;, &quot;2026-12-25&quot;, &quot;2026-12-31&quot;, &quot;2027-01-01&quot;]'
+<pre><code class="language-bash">curl -X PUT -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/diffplane_freezes \
+  -d '{&quot;year-end-release&quot;: {&quot;reason&quot;: &quot;Year-end release freeze&quot;, &quot;until&quot;: &quot;2027-01-04T08:00:00Z&quot;,
+       &quot;environments&quot;: [&quot;production&quot;]}}'
 </code></pre>
+<p>For a real freeze, commit the same JSON as a <code>data.json</code> in a directory OPA loads
+(see <a href="#code-freezes">Code freezes</a>).</p>
 <h3 id="4-configure-diffplane">4. Configure Diffplane</h3>
 <pre><code class="language-bash">export OPA_SERVER=http://localhost:8181
 export OPA_TOKEN=...   # the same value OPA was started with
@@ -273,8 +276,65 @@ unavailable) and <code>drift_detected</code> is false.</p>
 <li>Staging: 24/7 allowed</li>
 <li>Production: Mon-Fri 9 AM - 5 PM UTC only</li>
 <li>Emergency deployments: override with <code>is_emergency: true</code></li>
-<li>Holiday freeze periods: blocked automatically</li>
+<li>Holiday freeze periods (production): 24 December to 7 January, and whole days listed
+as <code>data.freeze_periods</code> (<code>[&quot;2026-12-31&quot;, ...]</code>)</li>
+<li>Code freezes: named, time-bound, as <code>data.diffplane_freezes</code> (below)</li>
 </ul>
+<h4 id="code-freezes">Code freezes</h4>
+<p>A code freeze stops every deployment it covers, however it is asked for: a GitLab
+pipeline after a merge to <code>main</code>, an admin in the UI, an approved change. Nothing is
+queued for later; the deployment is asked for again after the freeze. Declare it as
+OPA data, kept in version control next to the policies, so the freeze itself is
+reviewed and recorded:</p>
+<pre><code class="language-json">{
+  &quot;diffplane_freezes&quot;: {
+    &quot;year-end-release&quot;: {
+      &quot;reason&quot;: &quot;Year-end release freeze&quot;,
+      &quot;from&quot;: &quot;2026-12-18T00:00:00Z&quot;,
+      &quot;until&quot;: &quot;2027-01-04T08:00:00Z&quot;,
+      &quot;environments&quot;: [&quot;production&quot;],
+      &quot;datacenters&quot;: [&quot;dc1&quot;, &quot;dc2&quot;],
+      &quot;tools&quot;: [&quot;terraform&quot;, &quot;ansible&quot;]
+    }
+  }
+}
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>until</code></td>
+<td>yes</td>
+<td>RFC 3339 time, UTC; the freeze ends then</td>
+</tr>
+<tr>
+<td><code>from</code></td>
+<td>no</td>
+<td>when it starts; default: already</td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td>no</td>
+<td>shown in every refusal</td>
+</tr>
+<tr>
+<td><code>environments</code>, <code>datacenters</code>, <code>tools</code></td>
+<td>no</td>
+<td>what it covers; missing or empty: everything. Tools by executor name (<code>terraform</code> is OpenTofu, <code>ansible</code>, <code>task</code>, <code>argocd</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>A refused request says which freeze and until when, for example in the GitLab job:
+<code>Deployment window block: Code freeze year-end-release (Year-end release freeze) until 2027-01-04T08:00:00Z: no OpenTofu deployments to production</code>. The freeze is checked
+when the deployment is requested and again just before it runs, so a deployment
+queued before the freeze started does not start during it. Emergency deployments
+(<code>is_emergency</code>) are not covered.</p>
 <p><strong>Test deployment window:</strong></p>
 <pre><code class="language-bash"># Check if deployment is allowed now
 curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/diffplane/deployment_window/allow \

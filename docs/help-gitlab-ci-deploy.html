@@ -122,7 +122,9 @@ is pending or running there. This holds for every deployment, from CI or the UI,
 admins included. If one is running for the same commit, the job
 attaches to it instead of starting another.</li>
 <li>The datacenter's <strong>deployment window</strong> is open for the tool (Ansible, OpenTofu,
-...), per OPA. It is checked again just before the executor starts.</li>
+...), and no <strong>code freeze</strong> covers it, per OPA
+(<a href="opa-integration.html#code-freezes">code freezes</a>). It is checked again just before
+the executor starts.</li>
 </ol>
 <p>Every request, accepted or refused, is in the audit log with the GitLab project,
 pipeline, job and user. &quot;There&quot; means the environment <strong>and</strong> the datacenter: dc1 and
@@ -224,8 +226,15 @@ the <code>.gitlab-ci.yml</code>, the job's script, the per-datacenter keys, depl
 <td>400 <code>Deployment window block: ...</code></td>
 <td>Outside the window for this tool in this datacenter; run the job again inside it</td>
 </tr>
+<tr>
+<td>400 <code>Deployment window block: Code freeze &lt;name&gt; (&lt;reason&gt;) until &lt;time&gt;: ...</code></td>
+<td>A code freeze covers this deployment; run the job again after it ends</td>
+</tr>
 </tbody>
 </table></div>
+<p>A merged and approved OpenTofu change during a code freeze, then the same job after it:</p>
+<p><img src="https://diffplane.dev/assets/media/merge-freeze.gif" alt="The GitLab pipeline on main asks to deploy an approved OpenTofu change; Diffplane refuses it because of the year-end code freeze, and the refusal is in the audit log" loading="lazy" /></p>
+<p><img src="https://diffplane.dev/assets/media/merge-deploy.gif" alt="The same GitLab job, retried after the freeze ended: Diffplane deploys the change with OpenTofu in dc1 and hands the log back to the job" loading="lazy" /></p>
 <p><strong>Reference:</strong> <a href="help-deploying.html">Deploying an approved change</a>,
 <a href="opa-integration.html">OPA integration</a>, <a href="help-receptor-nodes.html">Receptor nodes</a>.</p>
 
