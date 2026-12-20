@@ -91,6 +91,8 @@
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="releasing.html">Releasing Diffplane</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Diffplane — Architecture &amp; Feature Matrix</p>
@@ -333,7 +335,7 @@ python -c &quot;import sys, services.deployment; print('main' in sys.modules)&qu
 </table></div>
 <hr />
 <h2 id="4-plugins">4. Plugins</h2>
-<p>All eleven load at startup unless configuration turns them off: <code>PLUGINS_ENABLED</code> is
+<p>All seventeen load at startup unless configuration turns them off: <code>PLUGINS_ENABLED</code> is
 an allowlist and <code>PLUGINS_DISABLED</code> a denylist (it wins), both comma-separated plugin
 names. Disabled plugins are skipped before import and listed in <code>GET /api/plugins</code>
 under <code>disabled</code>. Discovery failures are reported at <code>ERROR</code> and surfaced under
@@ -349,6 +351,11 @@ under <code>disabled</code>. Discovery failures are reported at <code>ERROR</cod
 </thead>
 <tbody>
 <tr>
+<td><code>ansible_facts</code></td>
+<td><code>/api/plugins/ansible_facts</code></td>
+<td>in its own Postgres (<code>FACTS_DATABASE_URL</code>): <code>fact_runs</code>, <code>fact_snapshots</code>, <code>fact_values</code>, <code>check_runs</code>, <code>check_results</code>; unset, no facts are captured</td>
+</tr>
+<tr>
 <td><code>ansible_receptor</code></td>
 <td><code>/api/plugins/ansible_receptor</code></td>
 <td><code>receptor_nodes</code></td>
@@ -357,6 +364,11 @@ under <code>disabled</code>. Discovery failures are reported at <code>ERROR</cod
 <td><code>argocd</code></td>
 <td><code>/api/plugins/argocd</code></td>
 <td>—</td>
+</tr>
+<tr>
+<td><code>c3x</code></td>
+<td><code>/api/plugins/c3x</code></td>
+<td><code>cost_estimates</code>, <code>cost_policy_proposals</code>, <code>cost_policy_decisions</code> (append-only)</td>
 </tr>
 <tr>
 <td><code>fluxcd</code></td>
@@ -389,6 +401,11 @@ under <code>disabled</code>. Discovery failures are reported at <code>ERROR</cod
 <td><code>renovate_connections</code>, <code>renovate_updates</code></td>
 </tr>
 <tr>
+<td><code>security_scan</code></td>
+<td><code>/api/plugins/security_scan</code></td>
+<td><code>security_scans</code>, <code>security_findings</code>, <code>security_advisories</code>, <code>security_feed_status</code>, <code>security_mitigations</code>, <code>security_approvers</code></td>
+</tr>
+<tr>
 <td><code>soc2</code></td>
 <td>— (registers the SOC2 controls with the compliance core)</td>
 <td>—</td>
@@ -402,6 +419,11 @@ under <code>disabled</code>. Discovery failures are reported at <code>ERROR</cod
 <td><code>terraform_executor</code></td>
 <td><code>/api/plugins/terraform_executor</code></td>
 <td><code>terraform_executors</code>, <code>terraform_executions</code></td>
+</tr>
+<tr>
+<td><code>tfstate_backend</code></td>
+<td><code>/api/plugins/tfstate_backend</code> (the state HTTP backend at <code>…/tf/&lt;workspace&gt;</code>)</td>
+<td>in its own Postgres (<code>TFSTATE_DATABASE_URL</code>): <code>tf_workspaces</code>, <code>tf_state_versions</code>, <code>tf_resource_instances</code>, <code>tf_resource_changes</code>, <code>tf_transactions</code>, <code>tf_locks</code>, <code>tf_tokens</code>, <code>tf_token_revocations</code>, <code>tf_workspace_settings</code> (append-only), <code>tf_installation_environments</code>; without <code>TFSTATE_DATABASE_URL</code> the plugin stays off</td>
 </tr>
 <tr>
 <td><code>tfstate_parser</code></td>

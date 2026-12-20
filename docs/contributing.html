@@ -91,6 +91,8 @@
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item active" aria-current="page" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="releasing.html">Releasing Diffplane</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Contributing to Diffplane</p>
@@ -167,6 +169,10 @@ only GitHub renders (<code>tests/unit/test_published_docs.py</code> checks this)
 <li>Security-relevant defaults (fail-closed policy, signed webhooks, CORS allowlist,
 author cannot approve) are deliberate. Changing one needs a clear reason in the PR.</li>
 </ul>
+<h2 id="releases">Releases</h2>
+<p>Maintainers tag releases from <code>main</code>; <a href="releasing.html">docs/RELEASING.md</a> has the
+steps. A pull request that users should hear about adds a line to the topmost section of
+<a href="https://github.com/diffplane/diffplane/blob/main/CHANGELOG.md">CHANGELOG.md</a> once a release is being prepared.</p>
 <h2 id="licence-of-contributions">Licence of contributions</h2>
 <p>Diffplane is licensed under GPL-3.0-or-later. By submitting a contribution you agree
 that it is licensed under the same terms.</p>

@@ -91,6 +91,8 @@
 <p class="side-section">Project</p>
 <a class="side-item" href="security.html">Security policy</a>
 <a class="side-item" href="contributing.html">Contributing to Diffplane</a>
+<p class="side-section">More</p>
+<a class="side-item" href="releasing.html">Releasing Diffplane</a>
 </nav>
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Diffplane</p>
@@ -103,7 +105,7 @@
 <ul>
 <li>Docker Engine 20.10+</li>
 <li>Docker Compose v2 (<code>docker compose</code>, not <code>docker-compose</code>)</li>
-<li>Roughly 4 GB free RAM — the stack is eleven containers</li>
+<li>Roughly 4 GB free RAM — the stack is twelve containers</li>
 </ul>
 <h3 id="step-1--configure">Step 1 — Configure</h3>
 <p><code>SESSION_SECRET</code> is <strong>required</strong>. It signs the session cookie, and the app refuses to
@@ -268,7 +270,10 @@ change <code>policies/</code> in git), generate SOX/PCI release notes.</li>
 it — <code>&quot;payload&quot;: {&quot;deploy&quot;: {&quot;playbook&quot;: &quot;deploy-change.yml&quot;}}</code> — so the approvers
 see exactly what will execute.</p>
 <h3 id="optional-vault-test-secrets">Optional: Vault test secrets</h3>
-<pre><code class="language-bash"># Wait for Vault to be ready, then initialize with test secrets
+<pre><code class="language-bash"># Vault is not started by default
+docker compose --profile vault up -d vault
+
+# Wait for Vault to be ready, then initialize with test secrets
 ./scripts/init-vault.sh
 
 # Verify Vault is working
@@ -303,17 +308,25 @@ OPA is unreachable and policy decisions fail closed. Bring OPA back, or set
 <p><strong>Login returns 429</strong>
 <code>/login</code> is rate limited to 10 attempts per minute per IP.</p>
 <h2 id="-whats-included">📦 What's Included</h2>
-<p>Diffplane comes with a complete stack:</p>
+<p>Diffplane comes with a complete stack (<code>docker compose up -d</code>, every port on
+127.0.0.1 only):</p>
 <ul>
-<li><strong>App</strong> (FastAPI): Main application on port 8080</li>
-<li><strong>PostgreSQL 16</strong>: Primary database on port 5432</li>
-<li><strong>HashiCorp Vault</strong>: Secret management on port 8200 (dev mode, token: <code>root</code>)</li>
-<li><strong>Keycloak 23</strong>: Identity provider on port 8180 (optional)</li>
-<li><strong>Redis 7</strong>: Port 6379. Used only by <code>argocd-repo-server</code>; Diffplane itself does not connect to it.</li>
-<li><strong>ArgoCD</strong>: GitOps controller for Kubernetes deployments</li>
-<li><strong>Receptor Nodes</strong>: Distributed Ansible execution across datacenters</li>
-<li><strong>OpenTofu Executor</strong>: Managed OpenTofu execution (<code>tofu</code>, from the official OpenTofu image; Terraform configurations and state work unchanged, <code>TF_BINARY=terraform</code> selects Terraform)</li>
+<li><strong>App</strong> (FastAPI): main application on port 8080</li>
+<li><strong>PostgreSQL 16</strong> (<code>db</code>): primary database on port 5432</li>
+<li><strong>OPA</strong>: the policy engine; only callers with <code>OPA_TOKEN</code> may use its API</li>
+<li><strong>Keycloak 23</strong>: identity provider on port 8180 (used with <code>AUTH_MODE=keycloak</code> or <code>hybrid</code>)</li>
+<li><strong>OpenTofu Executor</strong>: runs <code>tofu</code> from the official OpenTofu image (Terraform configurations and state work unchanged, <code>TF_BINARY=terraform</code> selects Terraform)</li>
+<li><strong>Receptor node</strong> (<code>receptor-node-01</code>): Ansible execution, as a datacenter's node would</li>
+<li><strong>Facts database</strong> (<code>facts-db</code>): the <code>ansible_facts</code> plugin's own Postgres</li>
+<li><strong>State database</strong> (<code>tfstate-db</code>): the <code>tfstate_backend</code> plugin's own Postgres</li>
+<li><strong>Trivy scanner</strong>: scans a governed commit's code for the <code>security_scan</code> plugin; holds no credentials</li>
+<li><strong>ArgoCD mock</strong> (<code>argocd-server</code>, port 8081): what the ArgoCD plugin talks to in this stack</li>
+<li><strong>ministack</strong>: a local AWS emulator (Secrets Manager) for the secrets manager plugin and the smoke tests</li>
+<li><strong>Redis 7</strong>: port 6379, used only by the real ArgoCD components (<code>--profile argocd-real</code>); Diffplane itself does not connect to it</li>
 </ul>
+<p>Not started by default: <strong>HashiCorp Vault</strong> (<code>docker compose --profile vault up -d vault</code>,
+port 8200) for trying the Vault backend, and the real ArgoCD components
+(<code>--profile argocd-real</code>).</p>
 <h2 id="-key-features">🎯 Key Features</h2>
 <h3 id="-implemented--active">✅ Implemented &amp; Active</h3>
 <div class="table-wrap"><table>
@@ -362,7 +375,7 @@ OPA is unreachable and policy decisions fail closed. Bring OPA back, or set
 </tr>
 <tr>
 <td><strong>Audit Logging</strong></td>
-<td>Comprehensive audit trail for compliance with web UI</td>
+<td>Audit trail of every action, with a web UI</td>
 <td>✅ Active</td>
 </tr>
 <tr>
@@ -416,6 +429,81 @@ OPA is unreachable and policy decisions fail closed. Bring OPA back, or set
 <td>✅ Active</td>
 </tr>
 <tr>
+<td><strong>Keycloak / OIDC sign-in</strong></td>
+<td><code>AUTH_MODE=keycloak</code>: tokens verified against the realm's JWKS, roles mapped from Keycloak (<a href="keycloak-auth-examples.html">examples</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Governed runners</strong></td>
+<td>OpenTofu runs in a container Diffplane starts per deployment on ECS Fargate or EKS; Ansible on a datacenter's Receptor node; runners approved by two admins (<a href="governed-runners.html">guide</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Deployment records</strong></td>
+<td>One signed ledger record per deployment, verifiable without Diffplane, exported to PDF (<a href="help-deployment-ledger.html">guide</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Tamper-evident audit log</strong></td>
+<td>Hash-chained log, signed checkpoints, Ed25519-signed attestations (<a href="tamper-evident-ledger.html">ledger</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Code freezes and deployment windows</strong></td>
+<td>Declared as OPA data; a change outside its window waits, rollbacks too</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>GitLab merge request approvals</strong></td>
+<td>Approvals given on a merge request count, signed by Diffplane</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Cost estimation (c3x)</strong></td>
+<td>Each OpenTofu plan priced; a rise above the workspace's cost rule asks for a third approver (<a href="tofu-cost-estimation.html">guide</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Drift check</strong></td>
+<td>Hourly OpenTofu drift checks, including resources outside every state (<a href="drift-check.html">guide</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Terraform state backend</strong></td>
+<td>Optional: state in its own Postgres, per-resource transactions, protected resources, versions and rollback (<a href="tfstate-backend.html">guide</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Security scan</strong></td>
+<td>CI and Trivy results checked against CISA KEV, EPSS, OSV; elevated results ask for a third approver (<a href="security-scan.html">guide</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Ansible facts</strong></td>
+<td>Every host's facts before and after each deployment, in a Postgres of its own (<a href="ansible-facts.html">guide</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Signed release notes</strong></td>
+<td>Release notes signed with hardware security keys and exported to PDF (<a href="release-notes-signing.html">guide</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>FluxCD and Renovate</strong></td>
+<td>Flux alerts and Renovate updates through the same gate</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Pulumi executor</strong></td>
+<td>Pulumi runs on the approved stack (earlier support: no governed runner or drift check yet)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
+<td><strong>Plugin APIs</strong></td>
+<td>Each plugin serves its own OpenAPI document and Swagger docs (<a href="plugin-apis.html">list</a>)</td>
+<td>✅ Active</td>
+</tr>
+<tr>
 <td><strong>Docker Build</strong></td>
 <td>Python 3.14-slim image</td>
 <td>✅ Active</td>
@@ -438,23 +526,18 @@ OPA is unreachable and policy decisions fail closed. Bring OPA back, or set
 </thead>
 <tbody>
 <tr>
-<td>Keycloak/OIDC Auth</td>
-<td>OAuth2/OIDC with JWT validation</td>
-<td>🔮 Planned</td>
-</tr>
-<tr>
-<td>Signed Evidence Bundles</td>
-<td>Tamper-evident audit exports</td>
-<td>🔮 Planned</td>
-</tr>
-<tr>
 <td>Historical Timelines</td>
-<td>State transitions over time</td>
+<td>State transitions of a change over time</td>
 <td>🔮 Planned</td>
 </tr>
 <tr>
-<td>Audit Log UI</td>
-<td>Web interface for audit viewer</td>
+<td>Governed runner for Pulumi</td>
+<td>Pulumi in a per-deployment container, like OpenTofu</td>
+<td>🔮 Planned</td>
+</tr>
+<tr>
+<td>Drift check for Pulumi</td>
+<td>The hourly drift check for Pulumi stacks</td>
 <td>🔮 Planned</td>
 </tr>
 </tbody>
@@ -826,36 +909,17 @@ chose the playbook, inventory and variables freely.)</li>
 and that the change is still approved on the same subject before running it.</li>
 </ul>
 <h3 id="plugin-endpoints">Plugin Endpoints</h3>
-<p>Plugins mount routes under <code>/api/plugins/{plugin_name}/</code>:</p>
-<pre><code># ArgoCD Plugin
-GET  /api/plugins/argocd/health
-GET  /api/plugins/argocd/applications
-POST /api/plugins/argocd/applications/{app_name}/sync
-
-# Receptor Plugin
-GET    /api/plugins/ansible_receptor/health
-GET    /api/plugins/ansible_receptor/nodes
-POST   /api/plugins/ansible_receptor/nodes
-GET    /api/plugins/ansible_receptor/nodes/{node_id}
-PUT    /api/plugins/ansible_receptor/nodes/{node_id}
-DELETE /api/plugins/ansible_receptor/nodes/{node_id}
-GET    /api/plugins/ansible_receptor/datacenters
-# Playbooks are not executed through this plugin directly; deployments are
-# triggered with POST /api/changes/{change_id}/deploy.
-
-# OpenTofu Executor Plugin
-GET    /api/plugins/terraform_executor/health
-GET    /api/plugins/terraform_executor/executors
-POST   /api/plugins/terraform_executor/executors
-DELETE /api/plugins/terraform_executor/executors/{executor_id}
-POST   /api/plugins/terraform_executor/execute      # body selects plan | apply
-GET    /api/plugins/terraform_executor/executions
-GET    /api/plugins/terraform_executor/executions/{execution_id}
+<p>Each plugin mounts its routes under <code>/api/plugins/{plugin_name}/</code> and serves its own
+API description. Rather than a copy here that falls behind, ask the app:</p>
+<pre><code>GET /api/apis                                  # every API: version, endpoint count, links
+GET /api/plugins/{plugin_name}/openapi.json    # one plugin's OpenAPI document
+GET /api/plugins/{plugin_name}/docs            # and its Swagger UI
 </code></pre>
-<blockquote>
-<p>The full, always-current route table is served by the app itself:
-<code>curl -s localhost:8080/openapi.json</code></p>
-</blockquote>
+<p>The 17 plugins and their tables are listed in the
+<a href="project-architecture-and-feature-matrix.html#4-plugins">Architecture &amp; Feature Matrix</a>;
+<a href="plugin-apis.html">Plugin APIs</a> explains the documents. Deployments are not started
+through a plugin's routes: <code>POST /api/changes/{change_id}/deploy</code> starts one, once the
+change is approved.</p>
 <h2 id="-testing">🧪 Testing</h2>
 <pre><code class="language-bash"># Install dev dependencies
 pip install pytest pytest-asyncio httpx
@@ -938,14 +1002,13 @@ helm upgrade diffplane ./deploy/helm/diffplane
 <h2 id="-roadmap">📈 Roadmap</h2>
 <h3 id="next-steps">Next Steps</h3>
 <ol>
-<li><strong>Add Keycloak/OIDC authentication</strong> for enterprise SSO (Keycloak container is already run in stack, next is to implement app SSO authentication integration)</li>
-<li><strong>Add policy UI</strong> for OPA rule management</li>
-<li><strong>Create REST API documentation</strong> with OpenAPI/Swagger</li>
+<li><strong>Pulumi on governed runners</strong>, with drift checks, to match OpenTofu</li>
+<li><strong>Historical change timelines</strong> in the UI</li>
 </ol>
+<p>Policies stay in version control on purpose: they change through a reviewed commit,
+not a UI (<code>POST /api/policies/import</code> is off unless <code>POLICY_IMPORT_ENABLED=true</code>).</p>
 <h3 id="future-enhancements">Future Enhancements</h3>
 <ul>
-<li>Historical change timelines and state tracking</li>
-<li>Signed evidence bundles for compliance</li>
 <li>Integration with Backstage service catalog</li>
 <li>OpenTelemetry tracing and metrics</li>
 <li>Multi-tenancy support</li>
