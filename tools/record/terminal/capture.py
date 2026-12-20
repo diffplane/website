@@ -163,7 +163,54 @@ def clean(text):
     return text.replace("\x00SECTION\x00", "▾ ")
 
 
-BUILDERS = {"audit-verify": audit_verify_steps, "secret-rotation": secret_rotation_steps,
+# --- Merged to main is not deployed: a code freeze, then the same job after it ------------
+# The freeze is OPA data (policies/deployment_window.rego, data.diffplane_freezes), in a
+# directory the recording stack's OPA watches (stack.yml: .opa-data -> /recdata). It ends
+# FREEZE_MINUTES after `merge-freeze` is captured; `merge-deploy` waits for that, so both
+# clips show what really happened on either side of it.
+FREEZE_FILE = os.path.join(HERE, "..", ".opa-data", "diffplane_freezes", "data.json")
+FREEZE_MINUTES = int(os.environ.get("FREEZE_MINUTES", "6"))
+MERGE_TITLE = "Pipeline 4402 on main · acme/network-infra · MR !412 merged, CHG-2002 approved by two people"
+
+
+def merge_freeze_steps():
+    from datetime import datetime, timedelta, timezone
+    until = (datetime.now(timezone.utc) + timedelta(minutes=FREEZE_MINUTES)).strftime("%Y-%m-%dT%H:%M:00Z")
+    freeze = {"year-end-release": {"reason": "Year-end release freeze", "from": "2026-12-18T00:00:00Z",
+                                   "until": until, "environments": ["production"]}}
+    os.makedirs(os.path.dirname(FREEZE_FILE), exist_ok=True)
+    with open(FREEZE_FILE, "w") as f:
+        json.dump(freeze, f, indent=2)
+        f.write("\n")
+    audit = (f"curl -s -b cookies.txt '{API}/api/audit-log?action=deployment.start&log_status=failed&limit=1' | "
+             "jq '.[0] | {actor, action, status, resource_id, reason: .details.error}'")
+    return [
+        {"hidden": True, "run": "sleep 5"},   # OPA's --watch picks the file up
+        {"hidden": True, "run": LOGIN},
+        {"title": "The release manager's code freeze: OPA data, reviewed and versioned like the policies",
+         "show": "cat policy-data/diffplane_freezes/data.json", "run": f'cat "{FREEZE_FILE}"', "footer": "none"},
+        {"title": f"{MERGE_TITLE} · job deploy:dc1", "show": "python3 ci/diffplane_deploy.py",
+         "run": ci_job("acme/network-infra", "dc1", 18801, pipeline=4402)},
+        {"title": "Nothing ran. The refusal is in Diffplane's audit log",
+         "show": audit, "run": audit.replace("cookies.txt", '"$CJ"'), "footer": "none"},
+    ]
+
+
+def merge_deploy_steps():
+    with open(FREEZE_FILE) as f:
+        until = json.load(f)["year-end-release"]["until"]
+    wait = (f'until [ "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \\> "{until}" ]; do sleep 5; done')
+    return [
+        {"hidden": True, "run": wait},
+        {"title": f"The freeze ended at {until}", "show": "date -u +%Y-%m-%dT%H:%M:%SZ", "footer": "none"},
+        {"title": "Pipeline 4402 on main · acme/network-infra · CHG-2002 approved · job deploy:dc1 retried after the freeze",
+         "show": "python3 ci/diffplane_deploy.py", "run": ci_job("acme/network-infra", "dc1", 18802, pipeline=4402)},
+        {"hidden": True, "run": f'rm -f "{FREEZE_FILE}"'},
+    ]
+
+
+BUILDERS = {"merge-freeze": merge_freeze_steps, "merge-deploy": merge_deploy_steps,
+            "audit-verify": audit_verify_steps, "secret-rotation": secret_rotation_steps,
             "receptor-node": receptor_node_steps}
 
 
@@ -182,7 +229,8 @@ def main(clip):
             continue
         print(f"== {step['title']}", flush=True)
         print(out[-2000:], flush=True)
-        steps.append({"title": step.get("title"), "cmd": step["show"].replace(API, "https://diffplane.example.com"), "output": out, "exit": r.returncode})
+        steps.append({"title": step.get("title"), "cmd": step["show"].replace(API, "https://diffplane.example.com"), "output": out, "exit": r.returncode,
+                      **({"footer": step["footer"]} if step.get("footer") else {})})
     path = os.path.join(HERE, f"{clip}.json")
     with open(path, "w") as f:
         json.dump({"clip": clip, "steps": steps}, f, indent=1, ensure_ascii=False)

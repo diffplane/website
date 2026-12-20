@@ -196,6 +196,39 @@
 
       <div class="feature">
         <div class="copy">
+          <span class="eyebrow">Merged is not deployed</span>
+          <h3>A code freeze stops even approved, merged code</h3>
+          <p>The merge request is merged to <code>main</code> and the change has both approvals, so the pipeline asks to deploy.
+            A code freeze is on: Diffplane refuses, names the freeze and when it ends, and nothing runs. The freeze is OPA data,
+            reviewed and versioned like the policies, and the refusal is in the audit log.</p>
+          <ul class="checks">
+            <li>Covers environments, datacenters and tools, from a start to an end time</li>
+            <li>Checked when the deployment is asked for and again just before it runs</li>
+          </ul>
+        </div>
+        <div class="shot">
+          <img src="assets/media/merge-freeze.gif" alt="A GitLab pipeline on main asks to deploy an approved OpenTofu change; Diffplane refuses it because of the year-end code freeze, and the refusal is in the audit log" loading="lazy">
+        </div>
+      </div>
+
+      <div class="feature flip">
+        <div class="copy">
+          <span class="eyebrow">Merged, approved, in the window</span>
+          <h3>The same job after the freeze: deployed</h3>
+          <p>Once the freeze has ended, the same pipeline job is retried, with the same commit and the same approvals. Every check
+            passes, Diffplane runs OpenTofu on the datacenter's own executor, and the job prints the log Diffplane hands back.</p>
+          <ul class="checks">
+            <li>Nothing in GitLab could have deployed it earlier: the pipeline holds no credentials</li>
+            <li>The deployment is sealed in the signed ledger</li>
+          </ul>
+        </div>
+        <div class="shot">
+          <img src="assets/media/merge-deploy.gif" alt="After the freeze ends, the same GitLab job is retried and Diffplane deploys the change with OpenTofu in dc1, streaming the log back to the job" loading="lazy">
+        </div>
+      </div>
+
+      <div class="feature">
+        <div class="copy">
           <span class="eyebrow">Tamper-evident ledger</span>
           <h3>An audit log that notices when it is edited</h3>
           <p>Every record is chained to the one before it with a keyed hash, and signed checkpoints are also written outside the

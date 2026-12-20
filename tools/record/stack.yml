@@ -45,12 +45,14 @@ services:
     ports: !reset []
     container_name: !reset null
     # The policies plus the demo's deployment windows (dc1 always open; dc2 Ansible
-    # only, no OpenTofu window) as data.
+    # only, no OpenTofu window) as data, and data the clips set (.opa-data).
     command: ["run", "--server", "--addr=0.0.0.0:8181", "--log-format=json", "--authentication=token",
-              "--authorization=basic", "--watch", "/policies", "/windows"]
+              "--authorization=basic", "--watch", "/policies", "/windows", "/recdata"]
     volumes:
       - ./policies:/policies:ro
       - ./examples/gitlab-ci-datacenters/demo/windows:/windows:ro
+      # Data a clip sets while it runs (merge-freeze: a code freeze); see terminal/capture.py.
+      - ${RECORD_DIR}/.opa-data:/recdata:ro
 
   fake-gitlab:
     image: diffplane-rec-app:latest

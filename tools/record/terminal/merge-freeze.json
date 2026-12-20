@@ -1,0 +1,25 @@
+{
+ "clip": "merge-freeze",
+ "steps": [
+  {
+   "title": "The release manager's code freeze: OPA data, reviewed and versioned like the policies",
+   "cmd": "cat policy-data/diffplane_freezes/data.json",
+   "output": "{\n  \"year-end-release\": {\n    \"reason\": \"Year-end release freeze\",\n    \"from\": \"2026-12-18T00:00:00Z\",\n    \"until\": \"2026-12-20T00:56:00Z\",\n    \"environments\": [\n      \"production\"\n    ]\n  }\n}",
+   "exit": 0,
+   "footer": "none"
+  },
+  {
+   "title": "Pipeline 4402 on main · acme/network-infra · MR !412 merged, CHG-2002 approved by two people · job deploy:dc1",
+   "cmd": "python3 ci/diffplane_deploy.py",
+   "output": "diffplane: requesting deployment of cf3ea457 to production / dc1\ndiffplane: refused (HTTP 400): Deployment window block: Code freeze year-end-release (Year-end release freeze) until 2026-12-20T00:56:00Z: no OpenTofu deployments to production",
+   "exit": 1
+  },
+  {
+   "title": "Nothing ran. The refusal is in Diffplane's audit log",
+   "cmd": "curl -s -b cookies.txt 'https://diffplane.example.com/api/audit-log?action=deployment.start&log_status=failed&limit=1' | jq '.[0] | {actor, action, status, resource_id, reason: .details.error}'",
+   "output": "{\n  \"actor\": \"gitlab-ci\",\n  \"action\": \"deployment.start\",\n  \"status\": \"failed\",\n  \"resource_id\": \"CHG-2002\",\n  \"reason\": \"OPA window block: Code freeze year-end-release (Year-end release freeze) until 2026-12-20T00:56:00Z: no OpenTofu deployments to production\"\n}",
+   "exit": 0,
+   "footer": "none"
+  }
+ ]
+}
