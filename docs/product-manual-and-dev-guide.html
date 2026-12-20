@@ -467,29 +467,38 @@ OPA is unreachable and policy decisions fail closed. Bring OPA back, or set
                      │ HTTP/REST
 ┌────────────────────▼────────────────────────────────────┐
 │            FastAPI Application (main.py)                │
-│  ┌──────────────────────────────────────────────────┐  │
+│  ┌───────────────────────────────────────────────────┐  │
+│  │  Security headers (core/security_headers.py)      │  │
+│  │  - CSP: no framing, plugins or &lt;base&gt; rewrites    │  │
+│  │  - X-Frame-Options, nosniff, Referrer-Policy      │  │
+│  │  - HSTS when served over HTTPS                    │  │
+│  └───────────────────────────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────┐  │
 │  │  Authentication &amp; Authorization                   │  │
-│  │  - Cookie-based auth                             │  │
-│  │  - RBAC (viewer/editor/admin)                    │  │
-│  └──────────────────────────────────────────────────┘  │
-│  ┌──────────────────────────────────────────────────┐  │
+│  │  - Cookie-based auth                              │  │
+│  │  - RBAC (viewer/auditor/editor/admin)             │  │
+│  └───────────────────────────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────┐  │
 │  │  Core API Routes                                  │  │
-│  │  - Changes management                            │  │
-│  │  - Deployments tracking                          │  │
-│  │  - Health checks                                 │  │
-│  └──────────────────────────────────────────────────┘  │
-│  ┌──────────────────────────────────────────────────┐  │
+│  │  - Changes, approvals, deployments                │  │
+│  │  - Health checks                                  │  │
+│  │  - Blocking calls (login, SMTP, plugin            │  │
+│  │    health, audit checks) run in threads           │  │
+│  └───────────────────────────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────┐  │
 │  │  Plugin System                                    │  │
-│  │  - Auto-discovery from plugins/                  │  │
-│  │  - Dynamic route mounting                        │  │
-│  │  - Health checks per plugin                      │  │
-│  └──────────────────────────────────────────────────┘  │
-└───────┬──────────────┬──────────────┬──────────────┬───┘
+│  │  - Auto-discovery from plugins/                   │  │
+│  │  - Dynamic route mounting                         │  │
+│  │  - Health checks per plugin, 6 s each             │  │
+│  └───────────────────────────────────────────────────┘  │
+└───────┬──────────────┬──────────────┬──────────────┬────┘
         │              │              │              │
         ▼              ▼              ▼              ▼
     ┌───────┐    ┌──────────┐   ┌──────────┐   ┌──────────┐
-    │  DB   │    │  ArgoCD  │   │ Receptor │   │OpenTofu  │
-    │ (PG)  │    │  Plugin  │   │  Plugin  │   │  Plugin  │
+    │  DB   │    │   OPA    │   │ Receptor │   │ Executor │
+    │ (PG)  │    │  (fails  │   │  Plugin  │   │ plugins  │
+    │ lock  │    │  closed) │   │          │   │ (tofu,   │
+    │timeout│    │          │   │          │   │ ArgoCD)  │
     └───────┘    └──────────┘   └──────────┘   └──────────┘
 </code></pre>
 <h2 id="-repository-structure">📁 Repository Structure</h2>
@@ -550,6 +559,12 @@ matter most:</p>
 <td><strong>Yes</strong></td>
 <td>PostgreSQL connection string. Postgres only — there is no SQLite fallback.</td>
 <td>—</td>
+</tr>
+<tr>
+<td><code>DB_LOCK_TIMEOUT_MS</code></td>
+<td>No</td>
+<td>Longest a statement waits for a row, table or advisory lock before it fails (Postgres <code>lock_timeout</code>); <code>0</code> waits forever</td>
+<td><code>15000</code></td>
 </tr>
 <tr>
 <td><code>SESSION_SECRET</code></td>
@@ -622,6 +637,18 @@ matter most:</p>
 <td>No</td>
 <td>Reject webhooks that cannot be verified</td>
 <td><code>true</code></td>
+</tr>
+<tr>
+<td><code>SMTP_TIMEOUT_SECONDS</code></td>
+<td>No</td>
+<td>Longest an email notification may take to send</td>
+<td><code>15</code></td>
+</tr>
+<tr>
+<td><code>WEBHOOK_EVENT_RETENTION_DAYS</code></td>
+<td>No</td>
+<td>Days webhook events (replay protection) are kept; deleted daily. <code>0</code> keeps them</td>
+<td><code>30</code></td>
 </tr>
 <tr>
 <td><code>DEPLOYMENT_TIMEOUT_SECONDS</code></td>

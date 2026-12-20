@@ -138,7 +138,8 @@ database which has run in production starts in development mode, are in scope.</
 <li>Deployments that disable a safety default (<code>OPA_FAIL_OPEN=true</code>,
 <code>WEBHOOK_REQUIRE_SIGNATURE=false</code>, <code>COOKIE_SECURE=false</code> over HTTPS,
 <code>POLICY_IMPORT_ENABLED=true</code>, <code>ARGOCD_ALLOW_DIRECT_SYNC=true</code>,
-<code>REQUIRE_GOVERNANCE_SIGNATURES=false</code>, an app connecting as the schema owner).</li>
+<code>REQUIRE_GOVERNANCE_SIGNATURES=false</code>, <code>C3X_ALLOW_DEPLOY_EXECUTOR=true</code>, an app
+connecting as the schema owner).</li>
 </ul>
 <p><strong>In scope, explicitly:</strong> any way for a user of the UI or API, or someone holding
 only the application's database login, to get a change deployed without two

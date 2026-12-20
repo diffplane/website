@@ -255,7 +255,7 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 <tr>
 <td><code>renovate</code></td>
 <td>Dependency updates.</td>
-<td><strong>Not ready</strong>: patch updates are approved automatically, with no human. Disable it, or add an OPA rule that requires approval for every update.</td>
+<td><strong>Not ready</strong>: without an OPA <code>diffplane.renovate</code> policy, patch updates are approved automatically, with no human. Disable it, or add that policy: when it is defined, its decision stands, and a deny or an OPA error leaves the update pending.</td>
 </tr>
 <tr>
 <td><code>fluxcd</code></td>

@@ -175,9 +175,16 @@ username and its secret the password. The secret is shown once.</p>
 </tr>
 </tbody>
 </table></div>
-<p>Diffplane local users (AUTH_MODE <code>basic</code>/<code>hybrid</code>) can sign in with their own
-password too: editors get write access, viewers read access.
-<code>TFSTATE_ALLOW_USER_CREDENTIALS=false</code> turns this off.</p>
+<p>Diffplane local users (AUTH_MODE <code>basic</code>/<code>hybrid</code>) who are editors or admins can
+sign in with their own password too, with write access. Viewers and auditors cannot:
+the backend serves whole states, secrets included, which the API shows only to
+editors and up (auditors read them masked there). A read-only job uses a <code>read</code>
+token. <code>TFSTATE_ALLOW_USER_CREDENTIALS=false</code> turns user sign-in off.</p>
+<p>After <code>TFSTATE_AUTH_FAILURE_LIMIT</code> failed sign-ins (default 10) from one address
+within <code>TFSTATE_AUTH_FAILURE_WINDOW_SECONDS</code> (default 300), the backend answers 429
+to that address until the window has passed.</p>
+<p>A transaction's address (<code>…/tf/&lt;workspace&gt;/tx/&lt;id&gt;</code>) accepts only that
+transaction's own credentials, and a lock taken at it can be released only there.</p>
 <h3 id="the-backend-block">The backend block</h3>
 <p>Every workspace has one address:</p>
 <pre><code>https://&lt;diffplane&gt;/api/plugins/tfstate_backend/tf/&lt;workspace&gt;

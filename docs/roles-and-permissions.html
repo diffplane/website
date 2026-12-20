@@ -262,6 +262,18 @@ the version as stored, also audited.</p>
 <p>A masked file is for reading. Its content differs from the stored version, so it does
 not match the version's digest. To check a version's integrity, use <strong>Verify ledger</strong>,
 which the auditor can also run.</p>
+<h3 id="terraforms-own-access-to-state">Terraform's own access to state</h3>
+<p>Terraform reads and writes state through the backend's HTTP address (<code>/tf/...</code>), which
+returns state as stored, secrets included. So a Diffplane password works there only
+for <strong>editors and admins</strong>. Viewers and auditors get <code>403</code>: read the masked state
+through the API above, and give read-only jobs a backend token with <code>read</code>
+permission. At a transaction's address only that transaction's own credentials work,
+and repeated failed sign-ins from one address get <code>429</code> for a few minutes
+(<a href="tfstate-backend.html">TFSTATE_BACKEND.md</a>).</p>
+<h3 id="the-state-parser-plugin">The state parser plugin</h3>
+<p>The <code>tfstate_parser</code> plugin's resource lists and comparisons show attribute <strong>values</strong>
+to editors and admins only. Viewers and auditors see which attributes exist and which
+changed, with each value shown as <code>(hidden)</code>. The raw state (<code>/raw</code>) needs an editor.</p>
 <h2 id="in-the-web-interface">In the web interface</h2>
 <p>Auditors see the admin pages (nodes, executors, repositories, notifications) and the
 admin parts of the State Backend page (integrity, downloads, tokens). Every button on
@@ -274,7 +286,11 @@ the action anyway; hiding the button only keeps the page honest.</p>
 <li><code>tests/unit/test_auditor_role.py</code>: role levels, precedence, <code>require_read</code>, the
 notification settings.</li>
 <li><code>tests/unit/test_tfstate_backend.py</code>: <code>test_auditors_read_like_admins_and_change_nothing</code>,
-<code>test_auditors_download_state_with_secrets_masked</code>, <code>test_secret_names</code>.</li>
+<code>test_auditors_download_state_with_secrets_masked</code>, <code>test_secret_names</code>,
+<code>test_users_below_editor_cannot_read_raw_state</code>, <code>test_editor_credentials_still_work</code>,
+<code>test_only_a_transactions_own_credentials_work_at_its_address</code>,
+<code>test_repeated_failed_sign_ins_are_slowed</code>.</li>
+<li><code>tests/unit/test_tfstate_parser_access.py</code>: values hidden below editor.</li>
 <li><code>tests/unit/test_deployment_records.py</code>: the period export for auditors.</li>
 </ul>
 

@@ -178,8 +178,10 @@ them.</p>
 <h2 id="how-it-works">How it works</h2>
 <ol>
 <li>
-<p>A plan of a change runs on the OpenTofu executor (<code>Dockerfile.terraform</code>, which
-ships a pinned, checksum-verified <code>c3x</code> binary):
+<p>A plan of a change runs on an OpenTofu executor (<code>Dockerfile.terraform</code>, which
+ships a pinned, checksum-verified <code>c3x</code> binary): the estimate executor for the
+change's own code (<a href="#where-a-changes-own-code-is-planned">below</a>), the deploy
+executor for its bundled configuration:
 <code>tofu plan -out=tfplan</code>, <code>tofu show -json tfplan &gt; plan.json</code>, then
 <code>c3x diff --path plan.json --format json</code> (cost now, after apply, and the
 difference, from the plan's prior state) and <code>c3x estimate --path plan.json --format json</code> (line items, and the caveats of any line priced on an assumption).
@@ -287,13 +289,32 @@ decided.</p>
 <ul>
 <li><strong>Estimate cost</strong> in Change details (editor), or
 <code>POST /api/plugins/c3x/changes/{change_id}/estimate</code>. When the repository deploys
-with Terraform from GitLab (deploy settings), the change's commit is planned;
-otherwise the executor's bundled configuration.</li>
+with Terraform from GitLab (deploy settings), the change's commit is planned, on
+the estimate executor; otherwise the executor's bundled configuration.</li>
 <li>A <code>plan</code> through the executor API with a <code>change_id</code>
 (<code>POST /api/plugins/terraform_executor/execute</code>) is priced automatically.</li>
 </ul>
 <p>Read the result with <code>GET /api/plugins/c3x/changes/{change_id}</code> and the evidence with
 <code>GET /api/plugins/c3x/estimates/{estimate_id}/raw</code>.</p>
+<h2 id="where-a-changes-own-code-is-planned">Where a change's own code is planned</h2>
+<p>When the repository deploys with Terraform from GitLab, the estimate plans the change's
+code at its commit, before anyone has approved it, and <code>tofu plan</code> runs what that code
+asks (providers, external data sources). That code must not run where the deploy
+credentials are, nor learn the token that makes the deploy executors run anything:</p>
+<pre><code class="language-mermaid">flowchart LR
+    EST[&quot;Estimate cost&lt;br/&gt;(editor)&quot;] --&gt; SRC{&quot;what is planned?&quot;}
+    SRC -- &quot;the executor's bundled&lt;br/&gt;configuration&quot; --&gt; DEP[&quot;deploy executor&lt;br/&gt;(TERRAFORM_EXECUTOR_TOKEN)&quot;]
+    SRC -- &quot;the change's code at its commit:&lt;br/&gt;not approved yet&quot; --&gt; SET{&quot;estimate executor set?&lt;br/&gt;C3X_EXECUTOR_ID or&lt;br/&gt;C3X_EXECUTOR_ADDRESS&quot;}
+    SET -- yes --&gt; EX[&quot;estimate executor&lt;br/&gt;no deploy credentials,&lt;br/&gt;own token (C3X_EXECUTOR_TOKEN)&quot;]
+    SET -- &quot;no, and C3X_ALLOW_DEPLOY_EXECUTOR=true&quot; --&gt; DEP
+    SET -- no --&gt; NO[&quot;estimate fails with the reason;&lt;br/&gt;cost unavailable&quot;]
+</code></pre>
+<ol>
+<li>Run a second executor (the same image) with no cloud deploy credentials, at most
+read-only ones, and its own <code>EXECUTOR_TOKEN</code>.</li>
+<li>Set <code>C3X_EXECUTOR_ID</code> (registered) or <code>C3X_EXECUTOR_ADDRESS</code>, and <code>C3X_EXECUTOR_TOKEN</code>.</li>
+</ol>
+<p>No executor passes its <code>EXECUTOR_TOKEN</code> to Terraform, so planned code cannot read it.</p>
 <h2 id="settings">Settings</h2>
 <p>The plugin is on whenever it is loaded; <code>PLUGINS_DISABLED=c3x</code> turns it off.</p>
 <div class="table-wrap"><table>
@@ -319,6 +340,26 @@ otherwise the executor's bundled configuration.</li>
 <td><code>C3X_PRICING_TOKEN</code></td>
 <td>none</td>
 <td>Its bearer token, if it requires one. Sent to the executor with each plan and given to c3x in its environment, never on the command line or in the output.</td>
+</tr>
+<tr>
+<td><code>C3X_EXECUTOR_ID</code></td>
+<td>none</td>
+<td>A registered Terraform executor that estimates a change's own code (<a href="#where-a-changes-own-code-is-planned">where it is planned</a>).</td>
+</tr>
+<tr>
+<td><code>C3X_EXECUTOR_ADDRESS</code></td>
+<td>none</td>
+<td>Or its address, when it is not registered.</td>
+</tr>
+<tr>
+<td><code>C3X_EXECUTOR_TOKEN</code></td>
+<td>none</td>
+<td>That executor's own bearer token (its <code>EXECUTOR_TOKEN</code>). Never the deploy executors' token.</td>
+</tr>
+<tr>
+<td><code>C3X_ALLOW_DEPLOY_EXECUTOR</code></td>
+<td><code>false</code></td>
+<td><code>true</code> plans a change's own code on the deploy executor instead, with its credentials. Only where everyone who can open a change may already deploy.</td>
 </tr>
 </tbody>
 </table></div>

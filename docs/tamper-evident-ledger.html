@@ -358,7 +358,7 @@ environment and targets, the commit and source project, and -- for changes witho
 deploy settings -- the declared run (<code>payload.deploy</code>). Changing any of them leaves
 earlier approvals behind. The worker also re-checks, for every deployment except a
 rollback, that the change is still approved on the same subject; <code>changes.status</code>
-alone is never enough.</p>
+alone is never enough. Rollbacks, too, run only inside their deployment window.</p>
 <p>Decisions are <strong>append-only</strong>. Changing your mind adds a row; each person's newest
 row per target is the one in force. History is never rewritten.</p>
 <p><strong>Backends.</strong> <code>SIGNER_BACKEND=local</code> signs with <code>GOVERNANCE_SIGNING_KEY</code> (falling

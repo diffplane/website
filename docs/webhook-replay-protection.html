@@ -156,7 +156,17 @@ payload = {&quot;event&quot;: &quot;push&quot;, &quot;ref&quot;: &quot;main&quot
 canonical = json.dumps(payload, sort_keys=True, separators=(',', ':'))
 signature = hashlib.sha256(canonical.encode()).hexdigest()
 </code></pre>
-<p>The signature is stored in the database. If the same payload arrives again, it's rejected as a duplicate.</p>
+<p>The signature is stored in the database. If the same payload arrives again, it's rejected as a duplicate.
+Two copies arriving at the same moment are a duplicate too: the second insert hits the
+unique index on (source, signature) and is reported as a duplicate, not as an error.</p>
+<h3 id="what-is-stored">What is stored</h3>
+<p>Each event row holds the source, event type, payload hash, event id, timestamps and
+sender address, and only these request headers, whatever the caller passes:
+<code>X-Gitlab-Event</code>, <code>X-Gitlab-Event-UUID</code>, <code>X-Gitlab-Webhook-UUID</code>, <code>X-Gitlab-Instance</code>,
+<code>X-GitHub-Event</code>, <code>X-GitHub-Delivery</code>, <code>X-GitHub-Hook-ID</code>, <code>Content-Type</code> and
+<code>User-Agent</code> (<code>webhook_replay_protection.STORED_HEADERS</code>). Never the shared secret
+(<code>X-Gitlab-Token</code>), a signature header or <code>Authorization</code>. Migration 0028 cleared the
+headers stored before.</p>
 <h3 id="event-id-tracking">Event ID Tracking</h3>
 <p>Some webhook sources provide unique event IDs:</p>
 <ul>
@@ -226,10 +236,7 @@ async def gitlab_webhook(request: Request, db: Session = Depends(get_db)):
         event_id=event_id,
         remote_timestamp=remote_timestamp,
         remote_ip=request.client.host,
-        headers={
-            &quot;X-Gitlab-Event&quot;: event_type,
-            &quot;X-Gitlab-Token&quot;: request.headers.get(&quot;X-Gitlab-Token&quot;)
-        }
+        headers={&quot;X-Gitlab-Event&quot;: event_type},
     )
     
     if not is_valid:
@@ -275,7 +282,9 @@ async def argocd_webhook(request: Request, db: Session = Depends(get_db)):
 </code></pre>
 <h2 id="maintenance">Maintenance</h2>
 <h3 id="cleanup-old-events">Cleanup Old Events</h3>
-<p>Run periodically (e.g., daily cron job):</p>
+<p>The app deletes events older than <code>WEBHOOK_EVENT_RETENTION_DAYS</code> (default <code>30</code>; <code>0</code>
+keeps them) once a day, from startup (<code>run_periodic_cleanup</code>). Replay checks look back
+only over the replay window, so older rows only grow the table. To clean up by hand:</p>
 <pre><code class="language-python">from webhook_replay_protection import WebhookReplayProtection
 
 replay_protection = WebhookReplayProtection(db)
@@ -375,16 +384,9 @@ replay_protection = WebhookReplayProtection(
 </code></pre>
 <h3 id="database-growth">Database Growth</h3>
 <p><strong>Symptom</strong>: <code>webhook_events</code> table is large</p>
-<p><strong>Solution</strong>:</p>
-<pre><code class="language-python"># Run cleanup more frequently
-replay_protection.cleanup_old_events(days=7)  # Keep only 1 week
-
-# Or add scheduled job
-@app.on_event(&quot;startup&quot;)
-@repeat_every(seconds=86400)  # Daily
-async def cleanup_webhooks():
-    replay_protection.cleanup_old_events(days=30)
-</code></pre>
+<p><strong>Solution</strong>: keep fewer days, e.g. <code>WEBHOOK_EVENT_RETENTION_DAYS=7</code>. The daily
+cleanup then keeps one week. Check that it runs: a failure is logged as
+<code>Webhook event cleanup failed</code>.</p>
 <h2 id="testing">Testing</h2>
 <h3 id="test-duplicate-detection">Test Duplicate Detection</h3>
 <pre><code class="language-python">import pytest
