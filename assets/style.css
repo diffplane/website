@@ -310,6 +310,11 @@ body.home h2 { border-top: 0; padding-top: 0; margin: 0 0 .4em; font-size: 2.1re
   color: #fff; font-size: clamp(2.4rem, 5.4vw, 4.1rem); line-height: 1.04; letter-spacing: -0.035em;
   margin: 22px auto 18px; max-width: 17ch; font-weight: 780; text-wrap: balance;
 }
+/* Two lines on laptop and desktop widths; narrow screens wrap freely. */
+@media (min-width: 900px) {
+  .hero h1 { max-width: none; font-size: clamp(2.6rem, 4.6vw, 4.1rem); }
+  .hero h1 .line { display: block; white-space: nowrap; }
+}
 .hero h1 .grad { background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .hero p.lead { color: #b6c5da; margin: 0 auto 30px; font-size: 1.2rem; max-width: 40em; }
 /* On the dark bands the secondary button stays an outline in both themes. */
