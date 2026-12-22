@@ -57,6 +57,7 @@ EXCLUDE = [
 # inside a section, files follow the order of the globs, then alphabetically by title.
 SECTIONS = [
     ("Getting started", [
+        "docs/FEATURE_COMPARISON.md",
         "docs/product_manual_and_dev_guide.md",
         "docs/project_architecture_and_feature_matrix.md",
         "deploy/helm/*/README.md",
