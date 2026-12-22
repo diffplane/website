@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pulumi Executor Plugin: Diffplane docs</title>
-  <meta name="description" content="This plugin integrates Pulumi stack deployment, execution tracking and health checking into Diffplane.">
+  <meta name="description" content="This plugin registers remote Pulumi executors, sends them Pulumi commands over HTTP, and records each execution in Diffplane&#x27;s database and audit log.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item active" aria-current="page" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,60 +98,108 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Pulumi Executor Plugin</p>
 <h1 id="pulumi-executor-plugin">Pulumi Executor Plugin</h1>
-<p>This plugin integrates Pulumi stack deployment, execution tracking and health checking
-into Diffplane.</p>
+<p>This plugin registers remote Pulumi executors, sends them Pulumi commands over HTTP,
+and records each execution in Diffplane's database and audit log.</p>
 <blockquote>
 <p><strong>Requires an executor you provide.</strong> <code>docker-compose.yml</code> ships no
-<code>pulumi-executor</code> service, so out of the box executor health reports <code>inactive</code> and
-<code>POST /execute</code> records a failed execution. The plugin expects a remote runner that
-exposes <code>/execute</code>, along the lines of the <code>terraform-executor</code> service.</p>
+<code>pulumi-executor</code> service, and this repository contains no Pulumi executor. The
+plugin calls a remote service that implements the
+<a href="#executor-api-interface">interface below</a>. Until one is registered,
+<code>POST /execute</code> answers <code>404</code>; while a registered one cannot be reached, its health
+check reports <code>inactive</code> and <code>POST /execute</code> records a failed execution.</p>
 </blockquote>
 <h2 id="how-it-works">How It Works</h2>
 <ol>
-<li><strong>Executor Registration</strong>: Remote Pulumi executor nodes (runners configured to execute Pulumi actions) register their details (such as host addresses) in Diffplane's database.</li>
-<li><strong>Execution Scheduling</strong>: When an operator initiates a deploy or preview command, Diffplane registers a <code>PulumiExecution</code> record and makes a request over HTTP to the target executor node's <code>/execute</code> endpoint.</li>
-<li><strong>Command Execution</strong>: The remote executor runs <code>pulumi preview</code> (for plan validation), <code>pulumi up</code> (for apply/deploy), or <code>pulumi destroy</code> (for tear-downs).</li>
-<li><strong>Reporting</strong>: Logs and exit codes are returned to Diffplane and stored under the execution log, with an audit log trail recorded.</li>
+<li><strong>Executor registration</strong>: an admin registers an executor (id, name, address,
+optional <code>executor_metadata</code>) with <code>POST /executors</code>. Registering an existing id
+updates it.</li>
+<li><strong>Execution</strong>: <code>POST /execute</code> stores a <code>PulumiExecution</code> record (status
+<code>running</code>), writes an audit entry, and posts <code>{command, stack, variables}</code> to the
+executor's <code>/execute</code> (timeout 30 seconds).</li>
+<li><strong>Result</strong>: an HTTP 200 answer marks the execution <code>completed</code> and stores the
+answer's <code>output</code>; any other answer or a connection error marks it <code>failed</code> and
+stores the response text or the error.</li>
 </ol>
+<p>Calls to the executor carry <code>Authorization: Bearer &lt;PULUMI_EXECUTOR_TOKEN&gt;</code> when that
+variable is set. An executor address without a scheme is called over <code>http://</code>.</p>
 <h2 id="endpoints">Endpoints</h2>
-<ul>
-<li><code>POST /api/plugins/pulumi_executor/executors</code>: Register or update a remote Pulumi executor node.</li>
-<li><code>GET /api/plugins/pulumi_executor/executors</code>: List registered Pulumi executors.</li>
-<li><code>GET /api/plugins/pulumi_executor/executors/{executor_id}/health</code>: Ping the remote executor's health check API.</li>
-<li><code>POST /api/plugins/pulumi_executor/execute</code>: Trigger <code>preview</code>, <code>up</code>, or <code>destroy</code> command execution (see the approval gate below).</li>
-<li><code>GET /api/plugins/pulumi_executor/executions</code>: List execution run history.</li>
-<li><code>GET /api/plugins/pulumi_executor/executions/{execution_id}</code>: Retrieve detailed log output of a specific execution run.</li>
-</ul>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Method and path</th>
+<th>Role</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/plugins/pulumi_executor/executors</code></td>
+<td>admin</td>
+<td>Register or update an executor</td>
+</tr>
+<tr>
+<td><code>GET /api/plugins/pulumi_executor/executors</code></td>
+<td>viewer</td>
+<td>List registered executors</td>
+</tr>
+<tr>
+<td><code>GET /api/plugins/pulumi_executor/executors/{executor_id}/health</code></td>
+<td>viewer</td>
+<td>Call the executor's <code>GET /health</code>; sets its status to <code>active</code>, <code>error</code> (non-200) or <code>inactive</code> (unreachable)</td>
+</tr>
+<tr>
+<td><code>POST /api/plugins/pulumi_executor/execute</code></td>
+<td>editor</td>
+<td>Run a command (see the approval gate below)</td>
+</tr>
+<tr>
+<td><code>GET /api/plugins/pulumi_executor/executions</code></td>
+<td>viewer</td>
+<td>Execution history</td>
+</tr>
+<tr>
+<td><code>GET /api/plugins/pulumi_executor/executions/{execution_id}</code></td>
+<td>viewer</td>
+<td>One execution with its output</td>
+</tr>
+</tbody>
+</table></div>
 <h2 id="approval-gate">Approval Gate</h2>
-<p><code>preview</code> is read-only and needs the editor role. Every other command (<code>up</code>,
-<code>destroy</code>, <code>refresh</code>, <code>import</code>, ...) changes infrastructure, so it is refused unless:</p>
+<p><code>preview</code> is the only read-only command. Its stack defaults to <code>dev</code>.</p>
+<p>Every other command (<code>up</code>, <code>destroy</code>, <code>refresh</code>, <code>import</code>, ...) changes
+infrastructure, so it is refused unless:</p>
 <ul>
-<li>the request carries <code>change_id</code> of a change that is <strong>approved</strong> for the targeted
-environment (<code>environment</code> in the request, defaulting to the change's environment);</li>
+<li>the request carries <code>change_id</code> of a change that targets the environment
+(<code>environment</code> in the request, defaulting to the change's environment) and is
+<strong>approved</strong> for it;</li>
 <li>the OPA deployment window allows it. The check fails <strong>closed</strong>: if OPA cannot be
 reached the request is refused with <code>503</code> (unless <code>OPA_FAIL_OPEN=true</code>), and a
-decision without <code>allow: true</code> is a denial.</li>
+decision without <code>allow: true</code> is a denial;</li>
+<li>the request sets no <code>variables</code> (<code>400</code> otherwise);</li>
+<li>the stack is the one for that environment: <code>executor_metadata.stacks[environment]</code>
+when the executor's metadata has a <code>stacks</code> map, otherwise the environment's name.
+A request may leave <code>stack</code> out or repeat that value; any other stack is refused
+with <code>400</code>.</li>
 </ul>
-<p>Allowed and refused attempts are both written to the audit log, and the execution
-records <code>triggered_by</code>. Variable values are forwarded to the executor but never
-stored; the execution keeps only <code>variable_names</code>. Previously any editor could run
-<code>pulumi up</code>/<code>destroy</code> without an approved change.</p>
+<p>Refused attempts and started executions are written to the audit log, and the
+execution records <code>triggered_by</code>. Variable values are forwarded to the executor but
+never stored; the execution keeps only <code>variable_names</code>.</p>
 <h2 id="executor-api-interface">Executor API Interface</h2>
-<p>Remote Pulumi executors must expose the following interface:</p>
+<p>A remote Pulumi executor must expose:</p>
 <ul>
-<li><code>GET /health</code>: Returns HTTP 200 with executor details.</li>
-<li><code>POST /execute</code>: Accepts JSON payload containing:<pre><code class="language-json">{
+<li><code>GET /health</code>: HTTP 200 when healthy; the JSON body is returned as <code>details</code>.</li>
+<li><code>POST /execute</code>: accepts<pre><code class="language-json">{
   &quot;command&quot;: &quot;preview&quot;,
   &quot;stack&quot;: &quot;dev&quot;,
   &quot;variables&quot;: {}
 }
 </code></pre>
-And returns:<pre><code class="language-json">{
+and answers HTTP 200 on success with<pre><code class="language-json">{
   &quot;status&quot;: &quot;completed&quot;,
   &quot;output&quot;: &quot;Pulumi preview logs...&quot;
 }
 </code></pre>
-</li>
+Diffplane reads only the HTTP status and <code>output</code>.</li>
 </ul>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/plugins/pulumi_executor/README.md">plugins/pulumi_executor/README.md</a></p>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Roles and permissions: Diffplane docs</title>
-  <meta name="description" content="Diffplane has four roles. This page says exactly what each one may do, where that is enforced in the code, and what an auditor sees in place of secrets. Nothing here is configurabl">
+  <meta name="description" content="Diffplane has four roles. This page says what each one may do, where that is enforced in the code, and what an auditor sees in place of secrets. The role checks are fixed in the co">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,10 +98,11 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Roles and permissions</p>
 <h1 id="roles-and-permissions">Roles and permissions</h1>
-<p>Diffplane has four roles. This page says exactly what each one may do, where that is
-enforced in the code, and what an auditor sees in place of secrets. Nothing here is
-configurable per installation: the rules are the code, and the tests listed at the end
-check them.</p>
+<p>Diffplane has four roles. This page says what each one may do, where that is enforced
+in the code, and what an auditor sees in place of secrets. The role checks are fixed
+in the code and the tests listed at the end check them. On top of them, admins set
+per repository and environment who may deploy (deploy permissions: a minimum role
+and, optionally, named users; default <code>editor</code>).</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -127,8 +128,8 @@ check them.</p>
 <tr>
 <td><code>editor</code></td>
 <td>2</td>
-<td>A viewer's reads, plus Terraform resource attributes</td>
-<td>Approve, deploy where deploy permissions allow, ingest plans, open state transactions</td>
+<td>A viewer's reads, plus Terraform resource attributes and raw parsed state</td>
+<td>Approve and reject, deploy and roll back where deploy permissions allow, ingest plans, open state transactions</td>
 </tr>
 <tr>
 <td><code>admin</code></td>
@@ -205,7 +206,9 @@ read. A route that changes anything uses <code>require_role</code>.</li>
 <p>Auditors also read the resource attributes of the state backend
 (<code>GET …/workspaces/{name}/resources?attributes=true</code>), which viewers may not, with the
 same masking as downloads.</p>
-<p>Every other read is open to viewers, and therefore to auditors. That includes the
+<p>Every other read is open to viewers, and therefore to auditors, except the editor-only
+reads described below (state backend resource attributes for viewers, and the state
+parser's values and raw state). That includes the
 governed runners (<code>GET /api/plugins/governed_runner/runners</code> and
 <code>GET /api/plugins/governed_runner/launches/{id}</code>): every runner version, who proposed
 and approved it, and every launch with its log (secrets removed before it is stored).

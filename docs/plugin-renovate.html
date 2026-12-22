@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Renovate Dependency Governance Plugin: Diffplane docs</title>
-  <meta name="description" content="This plugin integrates Renovate into Diffplane, enabling automatic tracking, review, and policy-based auto-gating of dependency updates.">
+  <title>Renovate Plugin: Diffplane docs</title>
+  <meta name="description" content="Records dependency updates posted to a webhook, gives each a status (approved or pending) from an OPA policy or a built-in rule, and writes it to the audit log.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item active" aria-current="page" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item active" aria-current="page" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -96,45 +96,68 @@
 <a class="side-item" href="releasing.html">Releasing Diffplane</a>
 </nav>
 <main class="doc">
-  <p class="crumbs"><a href="../docs/">Docs</a> / Renovate Dependency Governance Plugin</p>
-<h1 id="renovate-dependency-governance-plugin">Renovate Dependency Governance Plugin</h1>
-<p>This plugin integrates Renovate into Diffplane, enabling automatic tracking, review, and policy-based auto-gating of dependency updates.</p>
+  <p class="crumbs"><a href="../docs/">Docs</a> / Renovate Plugin</p>
+<h1 id="renovate-plugin">Renovate Plugin</h1>
+<p>Records dependency updates posted to a webhook, gives each a status (<code>approved</code> or
+<code>pending</code>) from an OPA policy or a built-in rule, and writes it to the audit log.</p>
+<p>The status is a record in Diffplane only: the plugin does not merge, block or comment
+on pull requests, and it does not count toward any Change's approvals.</p>
 <h2 id="how-it-works">How It Works</h2>
 <ol>
-<li><strong>Connection Setup</strong>: Operators register Renovate repository connections with optional HMAC signature verification webhook keys.</li>
-<li><strong>Webhook Updates</strong>: Renovate invokes the <code>/webhook</code> endpoint when a new dependency pull request is created or updated.</li>
-<li><strong>Governance &amp; Compliance Policies</strong>: The incoming dependency update is run against security/compliance checks:
+<li><strong>Connections</strong>: an admin registers a connection (<code>connection_name</code>, <code>repository</code>,
+optional <code>webhook_secret</code>, encrypted at rest when <code>ENCRYPTION_KEY</code> is set).</li>
+<li><strong>Webhook</strong>: a JSON update is posted to <code>/webhook</code> (format below). It must carry an
+HMAC-SHA256 of the raw body in <code>X-Renovate-Signature</code> (hex, or <code>sha256=&lt;hex&gt;</code>),
+keyed on the <code>webhook_secret</code> of the connection named in <code>connectionName</code>, or on
+<code>RENOVATE_WEBHOOK_SECRET</code>. A missing or wrong signature is rejected with 401; with
+no secret configured at all, every request is rejected unless
+<code>WEBHOOK_REQUIRE_SIGNATURE=false</code>.</li>
+<li><strong>Status</strong>:
 <ul>
-<li><strong>OPA Policy (if configured)</strong>: Evaluates the update against OPA policies at <code>diffplane/renovate</code>.</li>
-<li><strong>Default Fallback</strong>:
-<ul>
-<li><strong>Patch Bumps</strong>: Automatically approved.</li>
-<li><strong>Minor Bumps</strong>: Flagged as pending operator review.</li>
-<li><strong>Major Bumps</strong>: Blocked, requiring manual review and verification.</li>
+<li><strong>OPA (when configured)</strong>: <code>diffplane/renovate</code> is evaluated with the
+repository, dependency, update type and versions. <code>allow: true</code> → <code>approved</code>;
+any other decision → <code>pending</code> with the policy's <code>reason</code>. An OPA error →
+<code>pending</code>.</li>
+<li><strong>Built-in rule</strong> (no OPA, or no decision from <code>diffplane/renovate</code>):
+<code>patch</code> → <code>approved</code>; everything else (<code>minor</code>, <code>major</code>, <code>pin</code>, unknown) →
+<code>pending</code>.</li>
 </ul>
 </li>
-</ul>
-</li>
-<li><strong>Audit Logs &amp; Notifications</strong>: Records decisions immutably in <code>AuditLogger</code> and sends update status changes to Slack, Teams, or email channels.</li>
-<li><strong>Manual Approvals</strong>: Evaluators can review and manually approve pending major/minor bumps directly through API endpoints.</li>
+<li><strong>Audit and notifications</strong>: each update is written to the audit log
+(<code>change.approve</code> when approved, <code>plan.ingest</code> when pending, actor <code>renovate_bot</code>),
+and a <code>renovate_update</code> notification is sent when a notification manager is
+configured.</li>
+<li><strong>Manual approval</strong>: an editor can set an update's status to <code>approved</code>; this is
+audited as <code>change.approve</code>. There is no reject endpoint.</li>
 </ol>
 <h2 id="endpoints">Endpoints</h2>
 <ul>
-<li><code>POST /api/plugins/renovate/connections</code>: Register a repository connection.</li>
-<li><code>GET /api/plugins/renovate/connections</code>: List registered Renovate connections.</li>
-<li><code>POST /api/plugins/renovate/webhook</code>: Ingestion point for Renovate webhook payloads.</li>
-<li><code>GET /api/plugins/renovate/updates</code>: List tracked dependency updates.</li>
-<li><code>POST /api/plugins/renovate/updates/{update_id}/approve</code>: Manually approve a pending update.</li>
+<li><code>POST /api/plugins/renovate/connections</code>: register a connection (admin).</li>
+<li><code>GET /api/plugins/renovate/connections</code>: list connections (viewer).</li>
+<li><code>POST /api/plugins/renovate/webhook</code>: receive an update (HMAC-signed).</li>
+<li><code>GET /api/plugins/renovate/updates</code>: list updates, newest first; <code>status</code> filter (viewer).</li>
+<li><code>POST /api/plugins/renovate/updates/{update_id}/approve</code>: set status <code>approved</code> (editor).</li>
 </ul>
-<h2 id="webhook-config-in-renovate">Webhook Config in Renovate</h2>
-<p>Add a generic webhook in your Renovate configuration (or configure a GitHub/GitLab webhook trigger pointing to the plugin endpoint):</p>
+<h2 id="webhook-payload">Webhook Payload</h2>
+<p>Renovate has no setting that sends this payload; whatever posts it (for example a step
+in the job that runs Renovate) builds it and signs it:</p>
 <pre><code class="language-json">{
-  &quot;webhook&quot;: {
-    &quot;url&quot;: &quot;http://diffplane-server:8080/api/plugins/renovate/webhook&quot;,
-    &quot;secret&quot;: &quot;my-secret-key&quot;
-  }
+  &quot;connectionName&quot;: &quot;my-repo&quot;,
+  &quot;repository&quot;: &quot;acme/app&quot;,
+  &quot;dependency&quot;: &quot;lodash&quot;,
+  &quot;oldVersion&quot;: &quot;4.17.20&quot;,
+  &quot;newVersion&quot;: &quot;4.17.21&quot;,
+  &quot;updateType&quot;: &quot;patch&quot;,
+  &quot;prNumber&quot;: 42
 }
 </code></pre>
+<pre><code class="language-bash">BODY='{&quot;connectionName&quot;:&quot;my-repo&quot;,&quot;repository&quot;:&quot;acme/app&quot;,&quot;dependency&quot;:&quot;lodash&quot;,&quot;oldVersion&quot;:&quot;4.17.20&quot;,&quot;newVersion&quot;:&quot;4.17.21&quot;,&quot;updateType&quot;:&quot;patch&quot;,&quot;prNumber&quot;:42}'
+SIG=$(printf '%s' &quot;$BODY&quot; | openssl dgst -sha256 -hmac &quot;$SECRET&quot; | awk '{print $2}')
+curl -X POST http://localhost:8080/api/plugins/renovate/webhook \
+  -H &quot;Content-Type: application/json&quot; -H &quot;X-Renovate-Signature: sha256=$SIG&quot; \
+  -d &quot;$BODY&quot;
+</code></pre>
+<p>The response is <code>{&quot;id&quot;: ..., &quot;status&quot;: &quot;approved&quot; | &quot;pending&quot;, &quot;reason&quot;: &quot;...&quot;}</code>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/plugins/renovate/README.md">plugins/renovate/README.md</a></p>
 </main>

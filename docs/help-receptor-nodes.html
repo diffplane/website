@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -109,11 +109,15 @@ accepts connections from holders of one.</li>
 Anything else is refused (&quot;could not verify signature&quot;).</li>
 <li><strong>Mutual TLS from Diffplane to its controller</strong>, so only Diffplane can submit work.</li>
 </ul>
-<p>The Helm chart sets all of this up with <code>receptor.enabled=true</code>.</p>
+<p>With <code>receptor.enabled=true</code> the Helm chart runs a Receptor controller that uses
+mutual TLS and signs work, from the mesh secrets written by <code>scripts/receptor-pki.sh</code>
+(<code>receptor.secrets.controller</code> and <code>receptor.secrets.client</code> are required;
+<code>receptor.secrets.ca</code> is needed to issue node bundles). Each execution node must be
+configured to require client certificates and verify work signatures (step 3).</p>
 <h2 id="add-a-node">Add a node</h2>
 <ol>
 <li>
-<p><strong>Register the node</strong> (admin) on the Receptor page, or with
+<p><strong>Register the node</strong> (admin) in the UI's Receptor node form, or with
 <code>POST /api/plugins/ansible_receptor/nodes</code>: its node ID, datacenter and address.
 Use the host's fully qualified name as the node ID (for example
 <code>exec-01.dc1.example.com</code>): it is written into the node's certificate, together
@@ -130,8 +134,8 @@ the CA certificate and the work verification key.</p>
 </li>
 <li>
 <p><strong>Install the bundle on the node</strong> under <code>/etc/receptor/tls/</code> and configure the
-node to require client certificates and verify work signatures (the reference
-has a complete node configuration).</p>
+node to require client certificates and verify work signatures
+(<code>verifysignature: true</code>; the reference has a complete node configuration).</p>
 </li>
 <li>
 <p><strong>Connect it</strong>: add the node to the controller's peers (<code>receptor.peers</code> in Helm),
@@ -140,9 +144,11 @@ or let it dial the controller's listener.</p>
 </ol>
 <h2 id="handle-the-bundle-like-a-password">Handle the bundle like a password</h2>
 <ul>
-<li>It is returned <strong>once</strong> and never stored by Diffplane; only the certificate's
-serial number, fingerprint, expiry and issuer are recorded, on the node and in the
-audit log (<code>node.certificate.issue</code>).</li>
+<li>It is returned <strong>once</strong> (with <code>Cache-Control: no-store</code>) and the key is never stored
+by Diffplane. The node record keeps the certificate's serial number, fingerprint,
+expiry, issue time, the issuing user and the CA fingerprint; the audit log entry
+(<code>node.certificate.issue</code>) records the serial, fingerprint, expiry and the
+certificate's DNS names and IP addresses.</li>
 <li>Every call creates a <strong>new key</strong>. Re-issue to replace a lost or compromised key.</li>
 <li>Move it straight to the node; do not keep copies.</li>
 </ul>

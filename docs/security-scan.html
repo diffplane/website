@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security Scan Plugin: Diffplane docs</title>
-  <meta name="description" content="plugins/security_scan collects security results for the commits Diffplane governs and compares them with what official sources say is being exploited now. The result is advice, not">
+  <meta name="description" content="plugins/security_scan collects security results for the commits of Diffplane&#x27;s changes and compares them with public exploitation data (CISA KEV, Exploit-DB, EPSS, OSV). The result">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,10 +98,10 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Security Scan Plugin</p>
 <h1 id="security-scan-plugin">Security Scan Plugin</h1>
-<p><code>plugins/security_scan</code> collects security results for the commits Diffplane governs
-and compares them with what official sources say is being exploited now. The result
-is <strong>advice, not a veto</strong>: a commit above the usual gets a higher risk score and needs
-an extra approver. Once approved, it deploys.</p>
+<p><code>plugins/security_scan</code> collects security results for the commits of Diffplane's
+changes and compares them with public exploitation data (CISA KEV, Exploit-DB, EPSS,
+OSV). The result does not block a deployment: a commit whose level is <strong>elevated</strong>
+gets a higher risk score and needs a third approver. With those approvals it deploys.</p>
 <h2 id="where-results-come-from">Where results come from</h2>
 <div class="table-wrap"><table>
 <thead>
@@ -256,8 +256,8 @@ API tokens, so a CI job's results are read from files it keeps under <code>artif
 </tr>
 </tbody>
 </table></div>
-<p>In the UI, each change in Infrastructure Changes has a 🛡️ badge (level and counts; click it
-for the change's Security section), the sidebar's <strong>Security</strong> page lists every change's
+<p>In the UI, each change in Infrastructure Changes has a security badge (<code>not scanned</code>,
+<code>ok</code>, or the counts when elevated; click it for the change's Security section), the sidebar's <strong>Security</strong> page lists every change's
 results, and Settings → Security (also on the Security page) shows each source's state and what was published in the last
 <code>SECURITY_RECENT_DAYS</code> (7) days that matches a CVE in our results.</p>
 <h2 id="the-advice">The advice</h2>
@@ -404,8 +404,7 @@ another vulnerable version needs a new decision. One proposed or approved mitiga
 finding and repository exists at a time.</p>
 <p>Every step is in the audit log: <code>security.mitigation.propose</code>, <code>.approve</code>, <code>.reject</code>
 (also refused attempts, as <code>denied</code>), <code>.revoke</code>, and <code>security.approver.add</code> /
-<code>.remove</code>. Mitigations are a decision to revisit, not a fix: the expiry makes sure
-someone does.</p>
+<code>.remove</code>.</p>
 <h2 id="grace-periods">Grace periods</h2>
 <p>Each severity has a number of days to fix a finding in, counted from when Diffplane
 <strong>first saw it in the repository</strong> (any commit, any tool):</p>
@@ -461,8 +460,13 @@ the Security page counts changes past a fix deadline.</p>
 <tbody>
 <tr>
 <td><code>SECURITY_SCANNER_URL</code></td>
-<td><code>http://trivy-scanner:8080</code> in docker-compose</td>
-<td>Unset: CI results only</td>
+<td>empty (<code>http://trivy-scanner:8080</code> in docker-compose)</td>
+<td>Unset: no own scanner, only CI results and uploads</td>
+</tr>
+<tr>
+<td><code>SECURITY_SCANNER_TIMEOUT_SECONDS</code></td>
+<td>900</td>
+<td>Longest a scan by the own scanner may take</td>
 </tr>
 <tr>
 <td><code>SECURITY_SYNC_INTERVAL_SECONDS</code></td>

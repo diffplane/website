@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FluxCD GitOps Integration Plugin: Diffplane docs</title>
-  <meta name="description" content="This plugin integrates FluxCD into Diffplane, enabling GitOps delivery tracking, state visualization, and webhook alert ingestion.">
+  <title>FluxCD Plugin: Diffplane docs</title>
+  <meta name="description" content="Receives Flux alerts by webhook, stores them and writes them to the audit log. It also stores connection records and has two placeholder endpoints for Kustomizations; it does not c">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item active" aria-current="page" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item active" aria-current="page" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -96,34 +96,49 @@
 <a class="side-item" href="releasing.html">Releasing Diffplane</a>
 </nav>
 <main class="doc">
-  <p class="crumbs"><a href="../docs/">Docs</a> / FluxCD GitOps Integration Plugin</p>
-<h1 id="fluxcd-gitops-integration-plugin">FluxCD GitOps Integration Plugin</h1>
-<p>This plugin integrates FluxCD into Diffplane, enabling GitOps delivery tracking, state visualization, and webhook alert ingestion.</p>
+  <p class="crumbs"><a href="../docs/">Docs</a> / FluxCD Plugin</p>
+<h1 id="fluxcd-plugin">FluxCD Plugin</h1>
+<p>Receives Flux alerts by webhook, stores them and writes them to the audit log. It also
+stores connection records and has two placeholder endpoints for Kustomizations; it
+does not contact a cluster or Flux.</p>
 <h2 id="how-it-works">How It Works</h2>
 <ol>
-<li><strong>Connection Registration</strong>: Operators register connection configurations (API URLs, target Kubernetes clusters) for Flux CD proxy gateways.</li>
-<li><strong>Webhook Alert Ingestion</strong>: Flux's <a href="https://fluxcd.io/flux/components/notification/">Notification Controller</a> sends real-time sync event webhooks (severity <code>info</code>, <code>error</code>, etc.) to the <code>/webhook</code> endpoint.</li>
-<li><strong>Governance &amp; Audit Logging</strong>: Ingested events automatically generate audit log records showing success or failure of Kustomization/HelmRelease sync reconciliations, and dispatch notifications to alert channels.</li>
-<li><strong>Reconciliation Triggering</strong>: Provides an API hook for requesting synchronisation.</li>
+<li><strong>Connection records</strong>: an admin registers a connection (<code>connection_name</code>,
+<code>cluster_name</code>, <code>api_url</code>). The record is stored and listed; nothing uses
+<code>api_url</code> to connect.</li>
+<li><strong>Webhook alerts</strong>: alerts posted to <code>/webhook</code> must carry an HMAC-SHA256 of the
+raw body, keyed on <code>FLUX_WEBHOOK_SECRET</code>, in the <code>X-Flux-Signature</code> header (hex, or
+<code>sha256=&lt;hex&gt;</code>). A missing or wrong signature is rejected with 401; with
+<code>FLUX_WEBHOOK_SECRET</code> unset every alert is rejected unless
+<code>WEBHOOK_REQUIRE_SIGNATURE=false</code>.</li>
+<li><strong>Stored and audited</strong>: each accepted alert is stored (<code>flux_alerts</code>) with a status:
+<code>Ready</code> when <code>reason</code> is <code>ReconciliationSucceeded</code> or <code>severity</code> is <code>info</code>,
+<code>Failed</code> when <code>severity</code> is <code>error</code> or <code>reason</code> contains <code>Failed</code>, otherwise
+<code>Reconciling</code>. The <code>cluster</code> field of the payload is stored as the connection
+name (default <code>default</code>). It is written to the audit log as <code>webhook.process</code>, and a
+<code>flux_alert</code> notification is sent when a notification manager is configured.</li>
 </ol>
 <blockquote>
-<p><strong>Not yet connected to a cluster.</strong> <code>GET /kustomizations</code> returns a fixed sample
-list and <code>POST /kustomizations/{name}/reconcile</code> returns success without contacting
-Flux. Both are placeholders for the UI. Webhook alert ingestion is real: alerts
-posted to <code>/webhook</code> are signature-verified, persisted and audited.</p>
+<p><strong>Not connected to a cluster.</strong> <code>GET /kustomizations</code> returns a fixed sample list
+and <code>POST /kustomizations/{name}/reconcile</code> returns success without contacting Flux.</p>
 </blockquote>
 <h2 id="endpoints">Endpoints</h2>
 <ul>
-<li><code>GET /api/plugins/fluxcd/health</code>: Check plugin configuration status.</li>
-<li><code>POST /api/plugins/fluxcd/connections</code>: Register a new Kubernetes cluster connection.</li>
-<li><code>GET /api/plugins/fluxcd/connections</code>: List registered cluster connections.</li>
-<li><code>POST /api/plugins/fluxcd/webhook</code>: Ingestion point for Flux Notification Controller alerts.</li>
-<li><code>GET /api/plugins/fluxcd/alerts</code>: Fetch historical list of received alert sync logs.</li>
-<li><code>GET /api/plugins/fluxcd/kustomizations</code>: List monitored Kustomizations and sync states.</li>
-<li><code>POST /api/plugins/fluxcd/kustomizations/{name}/reconcile</code>: Request instant manual reconciliation.</li>
+<li><code>GET /api/plugins/fluxcd/health</code>: returns the plugin name and version (no check).</li>
+<li><code>POST /api/plugins/fluxcd/connections</code>: register a connection record (admin).</li>
+<li><code>GET /api/plugins/fluxcd/connections</code>: list connection records (viewer).</li>
+<li><code>POST /api/plugins/fluxcd/webhook</code>: receive a Flux alert (HMAC-signed).</li>
+<li><code>GET /api/plugins/fluxcd/alerts</code>: list received alerts, newest first (viewer).</li>
+<li><code>GET /api/plugins/fluxcd/kustomizations</code>: fixed sample list (viewer).</li>
+<li><code>POST /api/plugins/fluxcd/kustomizations/{name}/reconcile</code>: placeholder, contacts
+nothing (editor).</li>
 </ul>
 <h2 id="webhook-setup-in-flux">Webhook Setup in Flux</h2>
-<p>Configure a Flux <code>Provider</code> and <code>Alert</code> in your cluster to send alerts to Diffplane:</p>
+<p>Flux's notification controller sends the alert JSON (<code>involvedObject</code>, <code>severity</code>,
+<code>reason</code>, <code>message</code>, ...). Its <code>generic</code> provider sends no signature, and its
+<code>generic-hmac</code> provider signs in a different header (<code>X-Signature</code>), so neither is
+accepted as is: put a forwarder in between that adds <code>X-Flux-Signature</code>, or set
+<code>WEBHOOK_REQUIRE_SIGNATURE=false</code> for testing only.</p>
 <pre><code class="language-yaml">apiVersion: notification.toolkit.fluxcd.io/v1beta1
 kind: Provider
 metadata:
@@ -131,7 +146,7 @@ metadata:
   namespace: flux-system
 spec:
   type: generic
-  address: http://diffplane-server:8080/api/plugins/fluxcd/webhook
+  address: http://flux-forwarder.example:8080/   # adds X-Flux-Signature, posts to /api/plugins/fluxcd/webhook
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1beta1
 kind: Alert

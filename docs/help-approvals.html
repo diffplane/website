@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -100,7 +100,16 @@
 <h1 id="approving-a-change">Approving a change</h1>
 <p><img src="https://diffplane.dev/assets/media/approvals.gif" alt="A production change with no security scan needs three approvers; after a new commit the earlier approval is listed but no longer counted" loading="lazy" /></p>
 <p>Every change needs approval from people other than its author before it can be
-deployed (four-eyes). Anyone with the <strong>editor</strong> role or above can approve or reject.</p>
+deployed (four-eyes). Approvals are given in one of two places:</p>
+<ul>
+<li><strong>In Diffplane</strong>: in the UI, or with <code>POST /api/changes/{change_id}/approve</code> and the
+reviewed <code>commit_sha</code>. Anyone with the <strong>editor</strong> role or above can approve or reject.</li>
+<li><strong>On the GitLab merge request</strong>, when an admin has turned this on for the
+repository and target. Diffplane reads the approval and records it as that
+person's decision (<a href="#approving-in-gitlab-instead">Approving in GitLab instead</a>).</li>
+</ul>
+<p>Either way, for a change bound to a commit Diffplane counts only the approvals
+recorded for the commit being deployed (<code>services/approvals.py</code>).</p>
 <h2 id="what-you-see">What you see</h2>
 <p>Open a change on the dashboard. Its approval line reads, for example:</p>
 <blockquote>
@@ -115,16 +124,24 @@ since moved past. They are kept as history but no longer count.</li>
 <p>Click <strong>Approve</strong> or <strong>Reject</strong>. The decision is recorded for the commit shown; you
 do not need to type it.</p>
 <h2 id="how-many-approvals-are-needed">How many approvals are needed</h2>
-<p>By default two people other than the author. A <strong>third</strong> approver is needed when:</p>
+<p>At least two people other than the author: Diffplane never accepts fewer. Without a
+policy engine (<code>OPA_SERVER</code> unset) the number is always two. With OPA, the policy's
+<code>required_approvers</code> can raise it. The shipped policy (<code>policies/change_approval.rego</code>)
+asks for a <strong>third</strong> approver when:</p>
 <ul>
 <li>the commit's security scan found something serious (a vulnerability exploited in
-the wild, public exploit code, a critical finding, or new high/critical findings);
-or</li>
+the wild, public exploit code, a critical finding, or high/critical findings its
+default branch does not have); or</li>
 <li>it is a <strong>production</strong> change and its commit has <strong>no security result yet</strong>.
-Not scanned is not treated as clean.</li>
+Not scanned is not treated as clean; or</li>
+<li>the change raises the monthly cost above its workspace's cost rule threshold
+(<a href="tofu-cost-estimation.html">cost estimation</a>).</li>
 </ul>
-<p>Your organisation's policies can change these numbers; the approval line always shows
-the number that applies.</p>
+<p>If OPA is configured but gives no usable answer, the change cannot be approved or
+deployed (unless <code>OPA_FAIL_OPEN=true</code>, which falls back to two). The approval line
+shows the number that applies.</p>
+<p>For a change with a single target, one current rejection is decisive: it is not
+deployable while anyone's newest decision on the current commit is a rejection.</p>
 <h2 id="approvals-belong-to-what-you-reviewed">Approvals belong to what you reviewed</h2>
 <p>An approval is tied to exactly what was on screen when you approved: the repository,
 environment and targets, the <strong>commit</strong>, the project the code comes from, and, for
@@ -132,7 +149,8 @@ repositories without deploy settings, the playbook, inventory and variables the
 change says it will run.</p>
 <p>If any of these changes, earlier approvals stop counting and the change goes back to
 review. Most often this is a new commit pushed to the branch: reviewers then approve
-the new commit. Nobody can approve one commit and deploy another.</p>
+the new commit. A deployment runs the commit its approvals were recorded for, and the
+worker refuses it if the change has moved on.</p>
 <p>Approvals are also <strong>signed</strong> by Diffplane. An approval written into the database by
 any other means does not count (in production; see
 <a href="help-development-mode.html">Development mode</a>).</p>
@@ -142,10 +160,11 @@ Each target is approved separately: choose the target when you decide. PRODUCTIO
 be deployed after the same commit has succeeded on STAGING, unless the release says the
 targets are independent. Rejecting PRODUCTION rejects the release; STAGING stays approved.</p>
 <h2 id="approving-in-gitlab-instead">Approving in GitLab instead</h2>
-<p>Reviewers can approve a release on its <strong>merge request in GitLab</strong>. They don't need
-to open Diffplane. Diffplane reads the approval, records it as that person's decision
-and signs it. From then on it is Diffplane's own record, kept in its database whatever
-later happens to the merge request.</p>
+<p>When an admin has enabled it for a repository's release target, reviewers can approve
+a release on its <strong>merge request in GitLab</strong>. Diffplane reads the approval, records
+it as that person's decision for the release's current commit and signs it. From then
+on it is Diffplane's own record, kept in its database whatever later happens to the
+merge request, and it counts under the same rules as an approval made in Diffplane.</p>
 <p>In the change, such an approval is marked with a link to the merge request:</p>
 <blockquote>
 <p>approved by: ann <strong>via GitLab !42</strong>, bob</p>
@@ -168,14 +187,18 @@ the same work email. A GitLab account with the same <em>name</em> as a Diffplane
 enough: anyone can register a name on <a href="http://GitLab.com">GitLab.com</a>.</li>
 <li><strong>The usual rules</strong>: you are an editor or admin in Diffplane, and not an author of
 the release.</li>
+<li><strong>It is your newest decision.</strong> If you already approved that target and commit in
+Diffplane, or decided in Diffplane after approving in GitLab, the GitLab approval
+is not recorded (<code>already decided in Diffplane</code>).</li>
 </ul>
 <p>An approval that doesn't count is listed in the <strong>Audit Log</strong> as a refused
 <code>change.approve</code> with the reason, for example <code>given before Diffplane saw commit 3f9c2a1b8e70; approve again in GitLab</code>.</p>
 <p>Withdrawing an approval in GitLab does not withdraw it in Diffplane. To stop a
 release, <strong>Reject</strong> it in Diffplane. If you reject in Diffplane after approving in
 GitLab, your rejection is the decision that counts.</p>
-<p>Diffplane reads approvals on every release sync: within 30 seconds of approving
-(the watch interval), or at once when GitLab can deliver webhooks.</p>
+<p>Diffplane reads approvals on every release sync: the watch runs every 30 seconds
+(<code>GITLAB_RELEASE_WATCH_SECONDS</code>), and a GitLab merge request webhook queues a sync
+shortly after the event.</p>
 <h2 id="changing-your-mind">Changing your mind</h2>
 <p>Approve or reject again. Your newest decision is the one that counts. Earlier
 decisions are never edited or deleted: the full history stays in the change and the
@@ -211,6 +234,10 @@ deleted by an admin.</p>
 <tr>
 <td><code>This change is bound to commit ...; send the commit_sha you reviewed.</code></td>
 <td>API callers must say which commit they reviewed</td>
+</tr>
+<tr>
+<td><code>Change is already approved</code> / <code>You have already approved this change.</code></td>
+<td>Nothing to do</td>
 </tr>
 <tr>
 <td><code>This change deploys to STAGING, PRODUCTION; say which one you decide on (environment).</code></td>

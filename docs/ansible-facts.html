@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ansible facts: Diffplane docs</title>
-  <meta name="description" content="For every Ansible deployment, Diffplane records the complete facts of every host, just before and just after the playbook. They&#x27;re kept in a Postgres instance of their own. What ge">
+  <meta name="description" content="For Ansible deployments run from a repository&#x27;s deploy settings (executor ansible, services/executors.py), Diffplane records the complete facts of every host, just before and just ">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item active" aria-current="page" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,9 +98,12 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Ansible facts</p>
 <h1 id="ansible-facts">Ansible facts</h1>
-<p>For every Ansible deployment, Diffplane records the <strong>complete facts of every host,
-just before and just after the playbook</strong>. They're kept in a Postgres instance of
-their own. What gets gathered is worked out from <strong>the repository's code at the
+<p>For Ansible deployments run from a repository's deploy settings (executor <code>ansible</code>,
+<code>services/executors.py</code>), Diffplane records the <strong>complete facts of every host, just
+before and just after the playbook</strong>, when <code>capture_facts</code> is on (the default) and
+the facts store is configured. Deployments through the manual flow (no deploy
+settings) and Taskfile deployments capture no facts. The facts are kept in a Postgres
+instance of their own. What gets gathered is worked out from <strong>the repository's code at the
 deployed commit</strong>. Diffplane draws the results as Mermaid graphs: what a deployment
 changed, what reverting it would change, what a release will change in an
 environment it hasn't reached yet, and how each host is cabled (LLDP).</p>
@@ -160,6 +163,10 @@ Its health check reports <code>degraded</code>.</p>
 <tr>
 <td><code>facts_latest</code>, <code>facts_hierarchy</code></td>
 <td>each host's latest facts, and where each value lives (see below)</td>
+</tr>
+<tr>
+<td><code>check_runs</code>, <code>check_results</code></td>
+<td>check runs (<code>--check --diff</code>) and their per-host, per-task results</td>
 </tr>
 </tbody>
 </table></div>
@@ -284,7 +291,7 @@ but left out of diffs, graphs and the hierarchy. Add more with <code>FACTS_VOLAT
 </ul>
 <h2 id="the-graphs">The graphs</h2>
 <p>Open a change, then <strong>Deployment History</strong>. Click <strong>Fact graphs</strong> on a deployment,
-or <strong>Expected fact changes</strong>. Each view also shows its Mermaid source, with a <strong>Copy</strong>
+or <strong>Expected changes</strong> next to the heading. Each view also shows its Mermaid source, with a <strong>Copy</strong>
 button for pasting into a merge request or wiki.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -395,6 +402,10 @@ on the controller.</li>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>GET /api/plugins/ansible_facts/changes</code></td>
+<td>changes with check runs or captured deployments, latest first</td>
+</tr>
 <tr>
 <td><code>GET /api/plugins/ansible_facts/changes/{change_id}</code></td>
 <td>the change's deployments with facts, and the environments in the store</td>

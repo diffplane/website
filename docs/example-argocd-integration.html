@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sample Repository Configuration for Diffplane: Diffplane docs</title>
-  <meta name="description" content="This repository (Diffplane/Diffplane) can be used as a test case for the ArgoCD integration.">
+  <meta name="description" content="This repository&#x27;s Helm chart (deploy/helm/diffplane) can be used as a test case for the ArgoCD integration.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item active" aria-current="page" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,7 +98,8 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Sample Repository Configuration for Diffplane</p>
 <h1 id="sample-repository-configuration-for-diffplane">Sample Repository Configuration for Diffplane</h1>
-<p>This repository (Diffplane/Diffplane) can be used as a test case for the ArgoCD integration.</p>
+<p>This repository's Helm chart (<code>deploy/helm/diffplane</code>) can be used as a test case for
+the ArgoCD integration.</p>
 <h2 id="argocd-application-example">ArgoCD Application Example</h2>
 <p>Create an ArgoCD application that watches this repository:</p>
 <pre><code class="language-yaml">apiVersion: argoproj.io/v1alpha1
@@ -127,6 +128,8 @@ spec:
 </code></pre>
 <h2 id="using-the-api">Using the API</h2>
 <h3 id="1-register-this-repository-with-argocd">1. Register this repository with ArgoCD</h3>
+<p>JSON body (admin): <code>repo_url</code>, optional <code>username</code>, <code>password</code>, <code>ssh_private_key</code>,
+<code>insecure</code> (default false).</p>
 <pre><code class="language-bash">curl -X POST http://localhost:8080/api/plugins/argocd/repositories \
   -H &quot;Cookie: diffplane_auth=&lt;your-auth-cookie&gt;&quot; \
   -H &quot;Content-Type: application/json&quot; \
@@ -136,17 +139,17 @@ spec:
   }'
 </code></pre>
 <h3 id="2-create-an-argocd-application">2. Create an ArgoCD application</h3>
-<pre><code class="language-bash">curl -X POST http://localhost:8080/api/plugins/argocd/applications \
+<p>The fields are query parameters (admin). Defaults: <code>destination_namespace=default</code>,
+<code>destination_server=https://kubernetes.default.svc</code>, <code>project=default</code>,
+<code>auto_sync=false</code>, <code>revision=HEAD</code>.</p>
+<pre><code class="language-bash">curl -X POST -G http://localhost:8080/api/plugins/argocd/applications \
   -H &quot;Cookie: diffplane_auth=&lt;your-auth-cookie&gt;&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;name&quot;: &quot;diffplane-test&quot;,
-    &quot;repo_url&quot;: &quot;https://github.com/yourorg/Diffplane.git&quot;,
-    &quot;path&quot;: &quot;deploy/helm/diffplane&quot;,
-    &quot;destination_namespace&quot;: &quot;default&quot;,
-    &quot;auto_sync&quot;: false,
-    &quot;revision&quot;: &quot;HEAD&quot;
-  }'
+  --data-urlencode &quot;name=diffplane-test&quot; \
+  --data-urlencode &quot;repo_url=https://github.com/yourorg/Diffplane.git&quot; \
+  --data-urlencode &quot;path=deploy/helm/diffplane&quot; \
+  --data-urlencode &quot;destination_namespace=default&quot; \
+  --data-urlencode &quot;auto_sync=false&quot; \
+  --data-urlencode &quot;revision=HEAD&quot;
 </code></pre>
 <h3 id="3-list-all-applications">3. List all applications</h3>
 <pre><code class="language-bash">curl http://localhost:8080/api/plugins/argocd/applications \
@@ -162,66 +165,34 @@ spec:
 </code></pre>
 <p>A real sync is a deployment, so it goes through an approved change: deploy with
 <code>POST /api/changes/{id}/deploy</code> (repository deploy executor <code>argocd</code>). The plugin's
-sync endpoint refuses non-dry-run syncs with <code>403</code>, so no single user can deploy
-without two approvals. <code>ARGOCD_ALLOW_DIRECT_SYNC=true</code> re-enables direct syncs for
+sync endpoint refuses non-dry-run syncs with <code>403</code>. <code>ARGOCD_ALLOW_DIRECT_SYNC=true</code> re-enables direct syncs for
 <strong>admins only</strong>, as an audited break-glass action. Syncs, application
 create/delete and repository registration are all written to the audit log.</p>
 <h2 id="integration-with-infrastructure-changes">Integration with Infrastructure Changes</h2>
-<p>When a change is approved in Diffplane, you can:</p>
-<ol>
-<li><strong>Ansible Deployment</strong> (via Receptor): For configuration changes and ad-hoc tasks</li>
-<li><strong>ArgoCD Sync</strong>: For Kubernetes manifests and GitOps workflows</li>
-</ol>
+<p>Each repository has one deploy executor in its deploy settings (<code>PUT /api/deploy-configs</code>):
+<code>ansible</code> (through Receptor), <code>task</code>, <code>terraform</code> or <code>argocd</code>. For <code>argocd</code>, deploying an
+approved change asks Argo CD to sync the configured application to the change's
+approved commit, then polls its status until it is synced and healthy, fails, or
+times out (<code>services/executors.py</code>, <code>run_argocd</code>).</p>
 <h3 id="workflow-example">Workflow Example</h3>
 <ol>
 <li>Engineer submits a merge request with infrastructure changes</li>
-<li>Change is ingested into Diffplane</li>
-<li>Reviewer approves the change</li>
-<li>Engineer clicks &quot;Deploy Change&quot;</li>
-<li>Two deployment options:
-<ul>
-<li><strong>Ansible</strong>: Run playbook via Receptor for config management</li>
-<li><strong>ArgoCD</strong>: Sync application for Kubernetes deployments</li>
-</ul>
-</li>
-<li>Deployment logs shown in Diffplane UI</li>
+<li>The change is created in Diffplane</li>
+<li>Reviewers approve the change for its commit</li>
+<li>Someone allowed to deploy clicks <strong>Deploy Change</strong></li>
+<li>Diffplane runs the repository's configured executor (Ansible via Receptor, or an
+Argo CD sync)</li>
+<li>Deployment logs are shown on the change in the Diffplane UI</li>
 </ol>
 <h2 id="local-testing">Local Testing</h2>
-<p>For local testing without a real Git repository:</p>
-<ol>
-<li>
-<p>Start the ArgoCD server (already in docker-compose):</p>
-<pre><code class="language-bash">docker compose up -d argocd-server
-</code></pre>
-</li>
-<li>
-<p>Access ArgoCD UI at <a href="http://localhost:8081">http://localhost:8081</a></p>
-<ul>
-<li>Username: admin</li>
-<li>Password: the value you set in <code>ARGOCD_ADMIN_PASSWORD</code> (there is no default;
-without it the plugin reports <code>unconfigured</code>)</li>
-</ul>
-<p>The plugin verifies TLS by default. For a plain-HTTP local server write the
-scheme explicitly (<code>ARGOCD_SERVER=http://argocd-server:8080</code>); a bare <code>host:port</code>
-is treated as <code>https://</code>.</p>
-</li>
-<li>
-<p>Use Diffplane API to:</p>
-<ul>
-<li>Create applications (admin)</li>
-<li>Preview syncs (<code>dry_run=true</code>) and deploy through approved changes</li>
-<li>Monitor deployment status</li>
-</ul>
-</li>
-</ol>
-<h2 id="future-enhancements">Future Enhancements</h2>
-<ul class="contains-task-list">
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Link ArgoCD applications to specific changes</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Auto-create ArgoCD applications when changes are approved</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Show ArgoCD sync status in change details</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Add ArgoCD rollback functionality</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Integrate ArgoCD webhooks for status updates</li>
-</ul>
+<p><code>docker compose up -d argocd-server</code> starts a mock Argo CD API
+(<code>examples/argocd/argocd_mock_server.py</code>) on <a href="http://localhost:8081">http://localhost:8081</a>. It has no UI and no
+cluster: it answers login (any password), <code>/healthz</code>, and listing, reading, creating
+and syncing applications, keeping them in memory. <code>docker-compose.yml</code> points the app
+at it with <code>ARGOCD_SERVER=http://argocd-server:8080</code> and <code>ARGOCD_ADMIN_PASSWORD=admin123</code>.</p>
+<p>For a real Argo CD, see <a href="argocd-setup-guide.html">docs/argocd_setup_guide.md</a>.
+The plugin verifies TLS by default; a bare <code>host:port</code> in <code>ARGOCD_SERVER</code> is treated
+as <code>https://</code>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/examples/ARGOCD_INTEGRATION.md">examples/ARGOCD_INTEGRATION.md</a></p>
 </main>

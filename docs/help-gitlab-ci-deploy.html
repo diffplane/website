@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -116,10 +116,14 @@ cloud credentials of a datacenter live only on that datacenter's executor.</p>
 <li>The token is signed by your GitLab (<code>GITLAB_CI_ISSUER</code>), is for Diffplane
 (<code>GITLAB_CI_AUDIENCE</code>), and has not expired.</li>
 <li>The repository and commit are the token's own: a job cannot ask for another
-project or commit. The commit's ref is protected.</li>
-<li>A change for the repository is <strong>approved at exactly that commit</strong> for the
-environment: two people, neither of them its author.</li>
-<li><code>gitlab-ci</code> may deploy the repository to the environment (deploy permissions).</li>
+project or commit. The commit's ref is protected (unless
+<code>GITLAB_CI_REQUIRE_PROTECTED_REF=false</code>).</li>
+<li>A change for the repository at that commit targets the environment, and is
+<strong>approved at exactly that commit</strong> for it: the required number of approvers,
+none of them its author (<a href="help-approvals.html">Approving a change</a>).</li>
+<li><code>gitlab-ci</code> may deploy the repository to the environment (deploy permissions; it
+is checked as an <code>editor</code>), and the repository has deploy settings for the
+environment.</li>
 <li>The commit is not already what is deployed there, and no deployment of the change
 is pending or running there. This holds for every deployment, from CI or the UI,
 admins included. If one is running for the same commit, the job
@@ -134,8 +138,9 @@ pipeline, job and user. &quot;There&quot; means the environment <strong>and</str
 dc2 are deployed and recorded separately.</p>
 <h2 id="the-log-in-gitlab">The log in GitLab</h2>
 <p><img src="https://diffplane.dev/assets/media/gitlab-ci-job.gif" alt="Five GitLab deploy jobs: Ansible in dc2, OpenTofu in dc1, a closed window in dc2, a retried job refused as already deployed, and an unprotected branch refused" loading="lazy" /></p>
-<p>The job polls <code>GET /api/ci/gitlab/deployments/{id}</code> and prints the log in a
-collapsible section, then exits 0 if the deployment succeeded and 1 if not. A
+<p>The example job script (<code>examples/gitlab-ci-datacenters/ci/diffplane_deploy.py</code>) polls
+<code>GET /api/ci/gitlab/deployments/{id}</code> and prints the log in a collapsible section,
+then exits 0 if the deployment succeeded and 1 if not. A
 cancelled job does not stop the deployment; rerunning it attaches to it.</p>
 <h2 id="reviewing-ci-deployments-in-diffplane">Reviewing CI deployments in Diffplane</h2>
 <p>Everything a job did is also in Diffplane, with who asked for it:</p>
@@ -210,15 +215,23 @@ the <code>.gitlab-ci.yml</code>, the job's script, the per-datacenter keys, depl
 <td>The request named another repository or commit than the job's</td>
 </tr>
 <tr>
-<td>404 <code>No change in Diffplane for ... at ...</code></td>
-<td>Nothing approved at this commit: open the change and get it approved</td>
+<td>404 <code>No change in Diffplane for ... at ... targeting ...</code></td>
+<td>No change for this repository at this commit targets the environment. Changes are created from the merge request (GitLab webhook or release sync)</td>
+</tr>
+<tr>
+<td>400 <code>... has no deploy settings for ...</code></td>
+<td>Configure the repository's deploy settings for the environment first</td>
+</tr>
+<tr>
+<td>400 <code>Deployment blocked: Change requires approval ... but is not approved</code></td>
+<td>Collect the remaining approvals</td>
 </tr>
 <tr>
 <td>409 <code>... is already deployed to production / dc1</code></td>
 <td>Done already (for everyone: an admin cannot deploy it twice either). A new commit, or a rollback first</td>
 </tr>
 <tr>
-<td>409 <code>... is already running for ... there</code> (another commit)</td>
+<td>409 <code>... is already running for ... there; wait for it to finish.</code> (another commit)</td>
 <td>Wait for it; the same commit attaches instead</td>
 </tr>
 <tr>

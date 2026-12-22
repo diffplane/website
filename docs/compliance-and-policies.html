@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Compliance &amp; Policy Management Guide: Diffplane docs</title>
-  <meta name="description" content="This guide explains how Diffplane handles Open Policy Agent (OPA) integration, details the API routes for managing policies dynamically, and provides production-ready Rego policy e">
+  <meta name="description" content="How Diffplane manages its Open Policy Agent (OPA) policies, the policy API, and two example Rego policies for SOX and PCI DSS controls. The examples are illustrations; as written t">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,10 +98,14 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Compliance &amp; Policy Management Guide</p>
 <h1 id="compliance--policy-management-guide">Compliance &amp; Policy Management Guide</h1>
-<p>This guide explains how <strong>Diffplane</strong> handles Open Policy Agent (OPA) integration, details the API routes for managing policies dynamically, and provides production-ready Rego policy examples tailored for financial and regulatory compliance (SOX, PCI-DSS).</p>
+<p>How Diffplane manages its Open Policy Agent (OPA) policies, the policy API, and two
+example Rego policies for SOX and PCI DSS controls. The examples are illustrations;
+as written they are not evaluated by anything (see section 3).</p>
 <hr />
 <h2 id="1-compliance-architecture">1. Compliance Architecture</h2>
-<p>Diffplane uses Open Policy Agent (OPA) as a decoupled policy engine. When changes are requested or pipelines are triggered, the Diffplane control plane forwards the metadata to OPA.</p>
+<p>When <code>OPA_SERVER</code> is set, Diffplane sends change and deployment data to OPA and acts
+on its answers (see <a href="opa-integration.html#overview">OPA integration</a>). The diagram shows
+the policy import path, which is off by default:</p>
 <pre><code>┌─────────────────┐       (1) Import Policy       ┌───────────────┐
 │  Diffplane Web   ├──────────────────────────────►│ FastAPI App   │
 │  Control Panel  │◄──────────────────────────────┤  (main.py)    │
@@ -119,41 +123,30 @@
 </code></pre>
 <blockquote>
 <p><strong>Policies are code, reviewed like code.</strong> Rego decides how many approvers a change
-needs and when deployments may run. Importing it through the API let one person --
-originally any editor -- change those rules for everyone, effective at once, with no
-second pair of eyes. The import and delete API is therefore <strong>off by default</strong>
-(<code>POLICY_IMPORT_ENABLED=false</code>): change <code>policies/</code> through a reviewed commit, and
-mount the directory read-only into both the app and OPA. The Helm chart refuses to
-render with the API enabled. The steps below describe the API when a development
-stack turns it back on; it is then admin-only and every import and deletion is
-audited.</p>
+needs and when deployments may run. The import and delete API is therefore <strong>off by
+default</strong> (<code>POLICY_IMPORT_ENABLED=false</code>): change <code>policies/</code> through a reviewed
+commit, and mount the directory read-only into both the app and OPA. The Helm chart
+refuses to render with <code>POLICY_IMPORT_ENABLED=true</code>, and <code>docker-compose.yml</code> mounts
+<code>policies/</code> read-only into the app, so an import there fails when it writes the
+file. The steps below describe the API when it is turned on; it is then admin-only
+and every import and deletion is audited (<code>config.update</code>).</p>
 <p>OPA's own REST API is protected too: run OPA with <code>--authentication=token --authorization=basic</code> and give it and Diffplane the same <code>OPA_TOKEN</code>
 (<code>policies/system/authz.rego</code>). Without that, anyone who can reach OPA's port can
 replace the policies directly.</p>
 </blockquote>
 <ol>
-<li>
-<p><strong>Policy Injection</strong>: With <code>POLICY_IMPORT_ENABLED=true</code>, policies can be imported via the <strong>Settings &amp; Compliance</strong> tab or the REST API.</p>
-</li>
-<li>
-<p><strong>Validation</strong>: Before anything is written, the policy is compile-checked by uploading it to
-OPA under a scratch id. Rego that does not compile is rejected with the compiler's error
-and never reaches disk — an invalid policy on the shared volume would otherwise break
-evaluation for the whole bundle, and with fail-closed decisions that halts deployments.</p>
-</li>
-<li>
-<p><strong>Hot Reloading</strong>: Imported policies are written to the host <code>./policies</code> directory, which is
-mounted into the OPA container. OPA is started with <code>--watch</code>, so it reloads them without a
-restart, typically within a second or two.</p>
-<blockquote>
-<p><code>--watch</code> is required for this and is set in <code>docker-compose.yml</code>. Without it OPA reads
-<code>/policies</code> once at boot and imported policies silently never take effect. If you run OPA
-yourself, carry that flag across.</p>
-</blockquote>
-</li>
-<li>
-<p><strong>Automated Audit</strong>: During change review, Diffplane evaluates the OPA policy payload and includes compliance decision checklists inside the auto-generated <strong>SOX/PCI Release Notes</strong>.</p>
-</li>
+<li><strong>Policy Injection</strong>: With <code>POLICY_IMPORT_ENABLED=true</code>, admins can import policies
+in <strong>Settings &amp; Compliance → OPA Policies</strong> or through the REST API.</li>
+<li><strong>Validation</strong>: When <code>OPA_SERVER</code> is set, the policy is compile-checked before it is
+written, by uploading it to OPA under a scratch id and removing it again. Rego that
+does not compile is rejected (<code>400</code>) with the compiler's error. Without
+<code>OPA_SERVER</code> the policy is written unvalidated, with a warning in the log.</li>
+<li><strong>Hot Reloading</strong>: Imported policies are written to <code>policies/</code> in the app's working
+directory. OPA sees them only if the same directory is mounted into OPA and OPA runs
+with <code>--watch</code> (as in <code>docker-compose.yml</code>); it then reloads them without a restart.
+Without <code>--watch</code> OPA reads <code>/policies</code> once at boot.</li>
+<li><strong>Release notes</strong>: The release notes generator includes OPA's verdict for the change
+(see <a href="release-notes-signing.html">Release notes signing</a>).</li>
 </ol>
 <hr />
 <h2 id="2-api-endpoints">2. API Endpoints</h2>
@@ -162,6 +155,7 @@ yourself, carry that flag across.</p>
 <li><strong>Method</strong>: <code>GET</code></li>
 <li><strong>Path</strong>: <code>/api/policies</code></li>
 <li><strong>Access</strong>: Authenticated (All Roles)</li>
+<li><strong>Returns</strong>: every <code>*.rego</code> file directly in the app's <code>policies/</code> directory (not subdirectories)</li>
 <li><strong>Response</strong>:<pre><code class="language-json">[
   {
     &quot;name&quot;: &quot;change_approval.rego&quot;,
@@ -176,6 +170,7 @@ yourself, carry that flag across.</p>
 <li><strong>Method</strong>: <code>POST</code></li>
 <li><strong>Path</strong>: <code>/api/policies/import</code></li>
 <li><strong>Access</strong>: Admin only, and only with <code>POLICY_IMPORT_ENABLED=true</code> (otherwise 403, recorded as a denial)</li>
+<li><strong>Filename</strong>: characters other than letters, digits, <code>.</code>, <code>_</code> and <code>-</code> are dropped; <code>.rego</code> is appended if missing</li>
 <li><strong>Payload</strong>:<pre><code class="language-json">{
   &quot;name&quot;: &quot;sox_compliance.rego&quot;,
   &quot;content&quot;: &quot;package diffplane.compliance\n\ndefault allow = false...&quot;
@@ -192,20 +187,20 @@ yourself, carry that flag across.</p>
 <hr />
 <h2 id="3-financial-compliance-policy-examples">3. Financial Compliance Policy Examples</h2>
 <blockquote>
-<p><strong>Read this before importing.</strong> Diffplane queries exactly three policy packages:</p>
+<p><strong>Read this before importing.</strong> These are the policy packages Diffplane queries:</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Package</th>
-<th>Queried for</th>
+<th>Queried by</th>
 <th>Rules read</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>diffplane.approval</code></td>
-<td>change approval</td>
-<td><code>allow</code>, <code>requires_approval</code>, <code>approval_reason</code>, <code>deny</code>, <code>required_approvers</code></td>
+<td>approval counting, <code>POST /api/changes/{id}/evaluate-policy</code>, release notes; <code>allow</code> also by the <code>gitlab_cicd</code> and <code>github_actions</code> pipeline approvals</td>
+<td><code>required_approvers</code> decides how many approvers a change needs; <code>allow</code>, <code>requires_approval</code>, <code>approval_reason</code>, <code>deny</code> are reported</td>
 </tr>
 <tr>
 <td><code>diffplane.risk</code></td>
@@ -214,53 +209,75 @@ yourself, carry that flag across.</p>
 </tr>
 <tr>
 <td><code>diffplane.deployment_window</code></td>
-<td>deployment timing</td>
+<td>every deployment and rollback</td>
 <td><code>allow</code>, <code>deny</code>, <code>warnings</code></td>
+</tr>
+<tr>
+<td><code>diffplane.cost</code></td>
+<td>the <code>c3x</code> plugin, and the two policies above</td>
+<td>see <code>policies/cost.rego</code></td>
+</tr>
+<tr>
+<td><code>diffplane.renovate</code></td>
+<td>the <code>renovate</code> plugin, if defined</td>
+<td><code>allow</code>, <code>reason</code></td>
 </tr>
 </tbody>
 </table></div>
 <p>The examples below declare <code>diffplane.compliance.sox</code> and <code>diffplane.compliance.pci</code>.
-<strong>Nothing evaluates those packages</strong> — importing them as written has no effect on any
+<strong>Nothing evaluates those packages</strong>: importing them as written has no effect on any
 decision. They are illustrations of the controls, not drop-in policies.</p>
-<p>To make them enforce something, move the rules into <code>diffplane.approval</code> (see
-<code>policies/change_approval.rego</code>) and check they only reference fields Diffplane actually
-sends. <code>input.change</code> currently carries <code>change_id</code>, <code>environment</code>, <code>risk_level</code>,
-<code>plan_summary</code> and <code>resources_affected</code>. The examples reference <code>input.change.author</code>
-and <code>input.change.security_scan_completed</code>, neither of which exists — a rule that
-references a missing key is <em>undefined</em>, not false, which is how the risk policy came to
-return 0 for every change for a long time.</p>
+<p>To make them enforce something, the rules would have to feed a rule Diffplane acts
+on (in practice <code>required_approvers</code> in <code>diffplane.approval</code>, see
+<code>policies/change_approval.rego</code>) and reference only fields Diffplane sends.
+<code>input.change</code> carries <code>change_id</code>, <code>environment</code>, <code>author</code>, <code>risk_level</code>,
+<code>plan_summary</code>, <code>resources_affected</code>, <code>tests_passed</code>, <code>drift_detected</code>,
+<code>has_runbook</code> and <code>cost</code>, plus <code>security</code> and <code>drift</code> from plugins
+(<code>core/policy.py</code>). It does not carry <code>approved_by</code> for change approvals,
+<code>security_scan_completed</code>, <code>payload</code>, <code>freeze_window</code> or <code>emergency_override</code>, which
+the examples reference. A rule that references a missing key is <em>undefined</em>, not
+false.</p>
 </blockquote>
 <h3 id="example-a-sox-compliance-policy-sox_compliancerego">Example A: SOX Compliance Policy (<code>sox_compliance.rego</code>)</h3>
 <blockquote>
-<p><strong>Four-eyes is enforced.</strong> Every change needs approval from <strong>two people other than
-its author</strong>, whatever its environment or risk. <code>required_approvers</code> defaults to 2 and
-may be raised by policy, never lowered: the application applies a floor of 2 even if
-the policy returns less or the engine is unreachable.</p>
+<p><strong>Four-eyes is enforced by Diffplane, not by this policy.</strong> Every change needs
+approval from <strong>two people other than its author</strong>, whatever its environment or
+risk. <code>required_approvers</code> defaults to 2 and may be raised by policy, never lowered:
+Diffplane uses the larger of the policy's value and 2. If OPA is configured but
+cannot answer, approvals cannot be counted and deployments are refused, unless
+<code>OPA_FAIL_OPEN=true</code> (then 2 applies).</p>
 <ul>
 <li>The author is whoever submits the change. It cannot be supplied in the request
 (<code>400</code> if it names someone else) and cannot be changed afterwards: the ORM refuses,
-and a database trigger refuses writes that bypass the application.</li>
+and a database trigger refuses writes that bypass the application. For a synced
+release change, the authors of the merge requests in it count as authors too.</li>
 <li>A change cannot be created as <code>approved</code> (<code>400</code>); approval only comes through
-<code>POST /approve</code>.</li>
-<li>Each decision is recorded in <code>change_approvals</code> against its approver, so &quot;who
-approved this, and when&quot; is answerable directly.</li>
+<code>POST /api/changes/{id}/approve</code> (editor or admin), or, when an admin enables it
+for a GitLab project, from GitLab merge request approvals that Diffplane reads and
+records.</li>
+<li>Each decision is a new, signed row in <code>change_approvals</code>; the table is append-only
+(migration 0018). A changed mind adds a row, and each person's newest decision per
+target is the one in force.</li>
+<li>A change bound to a commit takes the reviewed <code>commit_sha</code> in the approve request;
+only approvals recorded for the commit being deployed count
+(<code>services/approvals.py</code>).</li>
 <li>A change is promoted to <code>approved</code> only once two (or more) <strong>distinct</strong> people have
-approved. Until then <code>POST /approve</code> returns <code>202</code> with the outstanding count.</li>
+approved. Until then <code>POST /approve</code> returns <code>202</code> with the outstanding count.
+Approvals are counted per distinct approver, so one person cannot supply two.</li>
 <li>The author may not approve their own change (<code>403</code>).</li>
-<li><code>UNIQUE (change_id, approver)</code> is enforced in the database, so one person cannot
-supply two of the required approvals even through concurrent requests.</li>
-<li>A change cannot be deployed until it is <code>approved</code>, and only to its own environment.</li>
+<li>A change can only be deployed to its own environment, or for a release change to
+one of its targets, and only once it is approved for it.</li>
 </ul>
 <p>Inspect the current state with <code>GET /api/changes/{id}/approvals</code>.</p>
 <p>One limit: changes created before authorship was recorded have <code>author = null</code>, and
 self-approval cannot be judged for them. Those are allowed and the audit record
 notes the unknown author.</p>
 </blockquote>
-<p>This policy describes Sarbanes-Oxley controls:</p>
+<p>This example illustrates three Sarbanes-Oxley style controls (not evaluated, see above):</p>
 <ol>
-<li><strong>Four-Eyes Control</strong>: The creator/author of the change cannot approve their own change (No self-approval).</li>
-<li><strong>Double Authorization</strong>: Production deployments require two authorized signers.</li>
-<li><strong>Off-Hours Guard</strong>: High-risk deployments during trading freeze periods are blocked.</li>
+<li><strong>Four-Eyes Control</strong>: The author of the change cannot approve it.</li>
+<li><strong>Admin approval for production</strong>: Production changes need an admin approver.</li>
+<li><strong>Freeze Guard</strong>: Production approval is refused while <code>freeze_window</code> is set.</li>
 </ol>
 <pre><code class="language-rego">package diffplane.compliance.sox
 
@@ -304,12 +321,12 @@ deny[msg] {
 }
 </code></pre>
 <h3 id="example-b-pci-dss-cardholder-data-zone-guard-pci_compliancerego">Example B: PCI-DSS Cardholder Data Zone Guard (<code>pci_compliance.rego</code>)</h3>
-<p>This policy supports PCI DSS v4.0 Requirement 6.5.1 (changes to system components in
-production follow documented change control). It is one control towards that requirement,
-not the whole of it:</p>
+<p>This example illustrates one control towards PCI DSS v4.0 Requirement 6.5.1 (changes
+to system components follow documented change control), not the whole of it (not
+evaluated, see above):</p>
 <ol>
-<li><strong>Destroy Protection</strong>: No resource deletion is allowed in Cardholder Data Environments (<code>cde</code>) without explicit emergency override flags.</li>
-<li><strong>Secrets Rotation Check</strong>: Verifies that security scanner checks were performed.</li>
+<li><strong>Destroy Protection</strong>: No resource deletion without an emergency override flag.</li>
+<li><strong>Scan Check</strong>: Denies unless a security scan is marked as completed.</li>
 </ol>
 <pre><code class="language-rego">package diffplane.compliance.pci
 
@@ -345,14 +362,20 @@ deny[msg] {
 </code></pre>
 <hr />
 <h2 id="4-release-notes-templates">4. Release Notes Templates</h2>
-<p>Diffplane comes loaded with blank and pre-filled release notes templates matching compliance audits.</p>
-<h3 id="generating-sox-release-notes">Generating SOX Release Notes:</h3>
+<p>Diffplane ships eight built-in release notes formats (<code>templates/compliance/*.md</code>:
+SOX, PCI DSS, SOC 2, ISO/IEC 27001, NIST 800-53, HIPAA, DORA, ITIL); admins can add
+their own.</p>
+<h3 id="generating-release-notes">Generating Release Notes:</h3>
 <ol>
-<li>Go to <strong>Settings &amp; Compliance</strong> -&gt; <strong>Compliance Templates</strong>.</li>
-<li>Select an active change from the dropdown (e.g. <code>change-001</code>).</li>
-<li>Click <strong>Generate Release Notes</strong>.</li>
-<li>The system will evaluate the change risk rating and current OPA policy results, compiling a complete Markdown document containing peer signatures and audit tracks. Copy it directly to your change management ticket system.</li>
+<li>Go to <strong>Settings &amp; Compliance</strong> -&gt; <strong>Compliance Release Templates</strong>.</li>
+<li>Under <strong>Automatic Release Notes Generator</strong>, select a merge request or change.</li>
+<li>Pick a <strong>Compliance Format</strong> (the repository's default is preselected; without one, SOX).</li>
+<li>Click <strong>Generate</strong>. The notes are filled from Diffplane's records (approvals,
+deployments, pipeline, OPA verdict, security results) as Markdown, which can be
+copied or exported as PDF, and signed with security keys.</li>
 </ol>
+<p>See <a href="release-notes-signing.html">Release notes signing</a> for the contents, sign-off and
+API.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/COMPLIANCE_AND_POLICIES.md">docs/COMPLIANCE_AND_POLICIES.md</a></p>
 </main>

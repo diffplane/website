@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item active" aria-current="page" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -103,7 +103,7 @@ production credential. The deploy job sends Diffplane the commit, the repository
 where to deploy; Diffplane decides whether it may happen now, runs it on its own
 executor in that datacenter, and streams the log back into the GitLab job.</p>
 <pre><code>GitLab job deploy:dc1 ──ID token + {repo, short sha, production, dc1}──▶ Diffplane
-                                                                          │ approved commit?  (2 people, not the author)
+                                                                          │ approved commit?  (2+ people, not the authors)
                                                                           │ dc1 window open for this tool?  (OPA)
                                                                           │ already done / running there?  (database)
                                                                           ▼
@@ -298,7 +298,9 @@ datacenters, every deployment of it must name one.</p>
  &quot;min_role&quot;: &quot;editor&quot;, &quot;users&quot;: [&quot;gitlab-ci&quot;, &quot;admin&quot;]}
 </code></pre>
 <p><strong>5. Deployment windows</strong>, per datacenter and per tool, in OPA
-(<a href="https://github.com/diffplane/diffplane/blob/main/policies/deployment_window.rego"><code>policies/deployment_window.rego</code></a>). The
+(<a href="https://github.com/diffplane/diffplane/blob/main/policies/deployment_window.rego"><code>policies/deployment_window.rego</code></a>). Windows
+are enforced only when Diffplane has a policy engine (<code>OPA_SERVER</code>); without one, no
+window is checked. The
 defaults are in the policy; to set your own, give OPA a data file like
 <a href="https://github.com/diffplane/diffplane/blob/main/examples/gitlab-ci-datacenters/demo/windows/data.json"><code>demo/windows/data.json</code></a>:</p>
 <pre><code class="language-json">{&quot;diffplane_windows&quot;: {

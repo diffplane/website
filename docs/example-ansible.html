@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ansible Integration Testing: Diffplane docs</title>
-  <meta name="description" content="This directory contains sample Ansible playbooks and roles for testing the Diffplane + Receptor integration.">
+  <meta name="description" content="Sample playbook, role and Receptor wrapper for testing Diffplane with Receptor (see docs/RECEPTOR_INTEGRATION.md). In docker compose this directory is mounted at /app/ansible on re">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item active" aria-current="page" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,20 +98,37 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Ansible Integration Testing</p>
 <h1 id="ansible-integration-testing">Ansible Integration Testing</h1>
-<p>This directory contains sample Ansible playbooks and roles for testing the Diffplane + Receptor integration.</p>
+<p>Sample playbook, role and Receptor wrapper for testing Diffplane with Receptor
+(see <a href="receptor-integration.html">docs/RECEPTOR_INTEGRATION.md</a>). In docker
+compose this directory is mounted at <code>/app/ansible</code> on <code>receptor-node-01</code> and at
+<code>/app/examples/ansible</code> in the app (<code>ANSIBLE_PLAYBOOK_DIR</code>, <code>ANSIBLE_INVENTORY_DIR</code>).</p>
 <h2 id="structure">Structure</h2>
 <pre><code>examples/ansible/
-├── deploy-change.yml          # Main playbook called by Diffplane
+├── ansible_runner_wrapper.py  # Receptor work command for the &quot;ansible-runner&quot; work type
+├── deploy-change.yml          # Sample playbook
 ├── inventory/
-│   └── hosts                  # Inventory file with target hosts
+│   └── hosts                  # Inventory
 └── roles/
-    └── test-deployment/       # Sample deployment role
+    └── test-deployment/       # Sample role
         └── tasks/
-            └── main.yml       # Role tasks
+            └── main.yml
 </code></pre>
+<p><code>ansible_runner_wrapper.py</code> is what <code>receptor.conf</code> runs for every unit Diffplane
+submits. It handles two forms of parameters:</p>
+<ul>
+<li><code>source=archive job_b64=...</code> (repository deploy settings): extracts the repository
+archive streamed on stdin and runs the playbook with <code>ansible-runner</code>, or a Taskfile
+task with <code>task</code>; captures facts before and after when the job asks for it.</li>
+<li><code>playbook=... inventory=... extravars=...</code> (manual flow): maps
+<code>/app/examples/ansible/</code> to <code>/app/ansible/</code>, copies the playbook, <code>roles/</code> and
+<code>inventory/</code> from <code>/app/ansible</code> into a temporary directory and runs
+<code>ansible-runner run</code> there. The <code>inventory=</code> parameter is not used: ansible-runner
+takes the copied <code>/app/ansible/inventory</code> directory.</li>
+</ul>
 <h2 id="usage">Usage</h2>
 <h3 id="manual-testing">Manual Testing</h3>
-<p>Run the playbook manually:</p>
+<p><code>deploy-change.yml</code> requires <code>change_id</code> and <code>deployment_id</code>, targets
+<code>target_hosts</code> (default <code>localhost</code>) and uses <code>become</code>.</p>
 <pre><code class="language-bash">ansible-playbook -i inventory/hosts deploy-change.yml \
   -e &quot;change_id=CHG-001&quot; \
   -e &quot;deployment_id=DEP-001&quot; \
@@ -119,23 +136,18 @@
   -e &quot;target_hosts=localhost&quot;
 </code></pre>
 <h3 id="via-diffplane">Via Diffplane</h3>
-<ol>
-<li>Create a change in Diffplane</li>
-<li>Click &quot;Deploy Change&quot; button</li>
-<li>Configure deployment:
-<ul>
-<li>Playbook: <code>/app/examples/ansible/deploy-change.yml</code></li>
-<li>Inventory: <code>/app/examples/ansible/inventory/hosts</code></li>
-<li>Environment: <code>development</code></li>
-<li>Extra vars: Any additional variables as JSON</li>
-</ul>
-</li>
-</ol>
+<p>For a repository without deploy settings, the change declares the run when it is
+submitted, in <code>payload.deploy</code>, with the playbook relative to <code>ANSIBLE_PLAYBOOK_DIR</code>:</p>
+<pre><code class="language-json">{&quot;deploy&quot;: {&quot;playbook&quot;: &quot;deploy-change.yml&quot;,
+            &quot;extra_vars&quot;: {&quot;change_id&quot;: &quot;CHG-001&quot;, &quot;deployment_id&quot;: &quot;DEP-001&quot;}}}
+</code></pre>
+<p>After approval, <strong>Deploy Change</strong> on the change runs it on <code>RECEPTOR_NODE_ID</code>.</p>
 <h3 id="via-receptor">Via Receptor</h3>
-<p>Submit via receptorctl:</p>
-<pre><code class="language-bash">receptorctl --socket /tmp/receptor.sock work submit \
-  --node vericontroller \
-  --payload 'ansible-playbook -i /app/examples/ansible/inventory/hosts /app/examples/ansible/deploy-change.yml -e change_id=CHG-001 -e deployment_id=DEP-001'
+<p>Submit the same way Diffplane's manual flow does:</p>
+<pre><code class="language-bash">docker compose exec receptor-node-01 receptorctl --socket /tmp/receptor.sock \
+  work submit --node receptor-node-01 --no-payload ansible-runner -- \
+  playbook=/app/ansible/deploy-change.yml \
+  'extravars={&quot;change_id&quot;:&quot;CHG-001&quot;,&quot;deployment_id&quot;:&quot;DEP-001&quot;}'
 </code></pre>
 <h2 id="extending">Extending</h2>
 <p>Add your own roles in the <code>roles/</code> directory and include them in <code>deploy-change.yml</code>.</p>

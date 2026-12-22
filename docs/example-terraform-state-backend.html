@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OpenTofu / Terraform in GitLab CI, with the state in Diffplane: Diffplane docs</title>
-  <meta name="description" content="This example uses the optional tfstate_backend plugin (docs/TFSTATE_BACKEND.md). Diffplane keeps the state in its own Postgres database. Each apply runs in a transaction: it may ch">
+  <meta name="description" content="This example uses the optional tfstate_backend plugin (docs/TFSTATE_BACKEND.md). Diffplane keeps the state in a Postgres database separate from its own. Each apply runs in a transa">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item active" aria-current="page" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -100,9 +100,10 @@
 <h1 id="opentofu--terraform-in-gitlab-ci-with-the-state-in-diffplane">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</h1>
 <p>This example uses the optional <code>tfstate_backend</code> plugin
 (<a href="tfstate-backend.html">docs/TFSTATE_BACKEND.md</a>). Diffplane keeps the
-state in its own Postgres database. Each apply runs in a <strong>transaction</strong>: it may
-change only what its reviewed plan changes, and it doesn't block applies to other
-resources of the same state.</p>
+state in a Postgres database separate from its own. Each apply runs in a
+<strong>transaction</strong>: it may change only what its reviewed plan changes (and the resources
+that depend on those), and it does not block applies to other resources of the same
+state.</p>
 <pre><code>.gitlab-ci.yml   validate → plan → apply (manual), merge-request plans
 ci/tfstate.sh    helper: backend env vars, open / commit / abort a transaction
 backend.tf       backend &quot;http&quot; {}: address and credentials come from the environment
@@ -123,6 +124,8 @@ workspace, e.g. pattern <code>production-*</code>:</p>
 <li>a <code>read</code> token, used for plans;</li>
 <li>a <code>write</code> token, used to open transactions.</li>
 </ul>
+<p>Transactions opened by <code>ci/tfstate.sh</code> expire after <code>TFSTATE_TX_TTL</code> seconds
+(default 7200) unless committed or aborted first.</p>
 </li>
 <li>
 <p><strong>GitLab.</strong> Add these under <strong>Settings → CI/CD → Variables</strong>:</p>
@@ -259,9 +262,8 @@ the docs).</li>
 plain http backend with a lock on the whole state. Add <code>resource_group:</code> to the
 apply job to queue pipelines.</li>
 </ul>
-<h2 id="tested">Tested</h2>
-<p>The flow above was run job by job, from this <code>.gitlab-ci.yml</code>, in the
-<code>ghcr.io/opentofu/opentofu:1.11</code> image against a running Diffplane:</p>
+<h2 id="cases-the-flow-covers">Cases the flow covers</h2>
+<p>With this <code>.gitlab-ci.yml</code> and the <code>ghcr.io/opentofu/opentofu:1.11</code> image:</p>
 <ul>
 <li>first apply into an empty workspace;</li>
 <li>a merge-request plan with the read token only;</li>

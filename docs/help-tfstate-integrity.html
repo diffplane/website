@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -100,7 +100,8 @@
 <h1 id="keeping-terraform-state-tamper-proof">Keeping Terraform state tamper-proof</h1>
 <p><img src="assets/docs/images/gifs/tfstate-ledger.gif" alt="network-production verifies; dns-production has a forged version appended in the database: it does not verify, Terraform's read is refused and audited, an admin rolls back and verification keeps reporting the forged row" loading="lazy" /></p>
 <p>When Diffplane keeps your Terraform or OpenTofu state (the optional State Backend
-plugin), Terraform reads only what Diffplane wrote. The protections are the ones
+plugin, enabled with <code>TFSTATE_DATABASE_URL</code>), Terraform is given only versions that
+verify. The protections are the ones
 Diffplane uses for approvals and its audit log:</p>
 <ul>
 <li>each state version is hash-chained to the one before it and signed with the
@@ -170,7 +171,8 @@ outside the application, with read-only logins:</p>
 <pre><code class="language-bash">TFSTATE_DATABASE_URL=… DATABASE_URL=… LEDGER_HMAC_KEY=… GOVERNANCE_TRUSTED_PUBLIC_KEYS=… \
   python -m plugins.tfstate_backend.verify          # exit 0 intact, 1 problems, 2 could not check
 </code></pre>
-<p>Alert on any exit code other than <code>0</code>. The admin API offers the same check for one
+<p><code>verify</code> exits <code>2</code> when no trusted public key is configured. Alert on any exit code
+other than <code>0</code>. The API offers the same check to admins and auditors for one
 workspace (<code>GET /api/plugins/tfstate_backend/workspaces/&lt;name&gt;/verify</code>) or the whole
 store (<code>GET /api/plugins/tfstate_backend/verify</code>).</p>
 <h2 id="production-mode">Production mode</h2>
@@ -179,11 +181,13 @@ store (<code>GET /api/plugins/tfstate_backend/verify</code>).</p>
 <li>it runs on Postgres;</li>
 <li>Diffplane's login is neither a superuser nor the owner of the history tables;</li>
 <li>the append-only triggers are enabled;</li>
-<li>signing keys are configured.</li>
+<li>a governance signing key is configured;</li>
+<li><code>LEDGER_HMAC_KEY</code> is set.</li>
 </ul>
 <p>Otherwise every Terraform call and page of the plugin answers <strong>503</strong> with the reason.
-This is checked again every few minutes, so triggers switched off later are noticed,
-and a fix needs no restart. A store that has run in production is never used by a
+A passed check is repeated every <code>TFSTATE_PROTECTION_CHECK_SECONDS</code> (default 300), so
+triggers switched off later are noticed; a refusal is checked again on every request,
+so a fix needs no restart. A store that has run in production is never used by a
 Diffplane started in another mode.</p>
 <p><code>python migrate.py</code> sets up the two logins, as for Diffplane's own database. The
 owner (<code>TFSTATE_MIGRATION_DATABASE_URL</code>) runs migrations. The application connects

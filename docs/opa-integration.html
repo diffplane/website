@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>OPA Policy Engine Integration: Diffplane docs</title>
-  <meta name="description" content="This guide shows how to integrate Open Policy Agent (OPA) with Diffplane for policy-based change governance.">
+  <meta name="description" content="How Diffplane uses Open Policy Agent (OPA), which policy packages it queries, and how to run OPA next to it.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,20 +98,54 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / OPA Policy Engine Integration</p>
 <h1 id="opa-policy-engine-integration">OPA Policy Engine Integration</h1>
-<p>This guide shows how to integrate Open Policy Agent (OPA) with Diffplane for policy-based change governance.</p>
+<p>How Diffplane uses Open Policy Agent (OPA), which policy packages it queries, and how
+to run OPA next to it.</p>
 <h2 id="overview">Overview</h2>
-<p>OPA replaces hardcoded heuristics with auditable, testable policy-as-code. Policies control:</p>
-<ul>
-<li>Change approval requirements</li>
-<li>Risk assessment calculations</li>
-<li>Deployment time windows</li>
-<li>Resource-specific rules</li>
-</ul>
+<p>OPA is optional. Diffplane creates its OPA client only when <code>OPA_SERVER</code> is set
+(<code>core/policy.py</code>; empty in the Helm chart's defaults). What it is used for:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Package (file)</th>
+<th>Diffplane reads</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>diffplane.approval</code> (<code>policies/change_approval.rego</code>)</td>
+<td><code>required_approvers</code></td>
+<td>How many approvers a change needs (<code>services/approvals.py</code>). Diffplane never uses less than 2.</td>
+</tr>
+<tr>
+<td><code>diffplane.risk</code> (<code>policies/risk_assessment.rego</code>)</td>
+<td><code>risk_score</code>, <code>risk_level</code>, <code>risk_factors</code>, <code>recommendations</code>, and each <code>*_risk</code> term</td>
+<td>The risk score and its explanation (<code>services/risk.py</code>, <code>services/policy_check.py</code>)</td>
+</tr>
+<tr>
+<td><code>diffplane.deployment_window</code> (<code>policies/deployment_window.rego</code>)</td>
+<td><code>allow</code>, <code>deny</code>, <code>warnings</code></td>
+<td>Whether a deployment or rollback may run now: checked when it is requested and again by the worker just before it runs</td>
+</tr>
+<tr>
+<td><code>diffplane.cost</code> (<code>policies/cost.rego</code>)</td>
+<td>read by the two policies above, and by the <code>c3x</code> plugin</td>
+<td>A third approver and cost risk above a workspace's threshold</td>
+</tr>
+</tbody>
+</table></div>
+<p>Without <code>OPA_SERVER</code>: every change needs exactly two approvers other than its author,
+deployment windows and code freezes are not checked, and risk is not scored by policy.</p>
+<p>With <code>OPA_SERVER</code> set, decisions fail closed: if OPA cannot be reached or returns an
+error, the approval threshold cannot be read and deployments are refused, unless
+<code>OPA_FAIL_OPEN=true</code> (then the minimum of two approvers applies and the deployment
+goes ahead; at request time this is recorded as <code>policy.override</code> in the audit log).
+Decisions time out after 5 seconds.</p>
 <h2 id="quick-start">Quick Start</h2>
 <h3 id="1-start-opa-server">1. Start OPA Server</h3>
 <p>OPA's REST API has no authentication by default: anyone who can reach it can
 replace the policies (<code>PUT /v1/policies</code>) or their data (<code>PUT /v1/data</code>), and so
-decide who may deploy. Always run it with token authentication and the bundled
+decide who may deploy. Run it with token authentication and the bundled
 authorization policy (<code>policies/system/authz.rego</code>), which admits only callers
 presenting <code>OPA_TOKEN</code> (the health endpoint stays open):</p>
 <pre><code class="language-bash">export OPA_TOKEN=$(python3 -c &quot;import secrets; print(secrets.token_urlsafe(32))&quot;)
@@ -147,12 +181,25 @@ export OPA_TOKEN=...   # the same value OPA was started with
 <h2 id="policy-examples">Policy Examples</h2>
 <h3 id="change-approval-policy">Change Approval Policy</h3>
 <p>Location: <code>policies/change_approval.rego</code></p>
-<p><strong>Features:</strong></p>
 <ul>
-<li>No auto-approval: every change needs two approvers other than its author, which Diffplane enforces whatever the policy says; rules may only add requirements</li>
-<li>Require approval for production</li>
-<li>Role-based approver authorization</li>
-<li>Multi-approver for high-risk changes</li>
+<li>No auto-approval: <code>requires_approval</code> defaults to true and no rule sets it false.</li>
+<li><code>required_approvers</code> defaults to 2. It is 3 when <code>input.change.security.level</code> is
+<code>elevated</code>, when it is <code>unknown</code> for a production change (both from the
+<code>security_scan</code> plugin), or when <code>data.diffplane.cost.requires_extra_approver</code>
+holds (<code>c3x</code> plugin). Diffplane takes the larger of this value and 2, so a policy
+can raise the number but not lower it.</li>
+<li>Approvals are given in Diffplane (UI or <code>POST /api/changes/{id}/approve</code> with the
+reviewed <code>commit_sha</code>) or, when an admin enables it for a GitLab project, read from
+GitLab merge request approvals and recorded by Diffplane. Either way only approvals
+recorded for the commit being deployed count (<code>services/approvals.py</code>). The policy
+does not see individual approvals.</li>
+<li><code>allow</code>, <code>deny</code>, <code>approval_reason</code> and the role rules in <code>is_authorized_approver</code>
+(low risk: editor or admin; medium: <code>team_lead</code> or admin; high: admin; production:
+<code>data.approvers.production</code>) are reported by <code>POST /api/changes/{id}/evaluate-policy</code>
+and in the release notes. They do not decide whether a change's approval counts.
+The <code>gitlab_cicd</code> and <code>github_actions</code> plugins query <code>diffplane/approval/allow</code> when
+someone approves a pipeline or workflow run there, with <code>risk_level</code> fixed to
+<code>medium</code>.</li>
 </ul>
 <p><strong>Test the policy:</strong></p>
 <pre><code class="language-bash"># Check if change requires approval
@@ -193,15 +240,18 @@ curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:81
 </code></pre>
 <h3 id="risk-assessment-policy">Risk Assessment Policy</h3>
 <p>Location: <code>policies/risk_assessment.rego</code></p>
-<p><strong>Scoring factors:</strong></p>
+<p><strong>Scoring terms</strong> (summed into <code>risk_score</code>):</p>
 <ul>
-<li>Environment (production=30, staging=15, dev=5)</li>
-<li>Destructive changes (20 points per resource)</li>
-<li>Replacements (15 points per resource)</li>
-<li>Drift detection (25 points; set by the <code>tfdriftcheck</code> plugin)</li>
-<li>Cost (set by the <code>c3x</code> plugin, see <code>policies/cost.rego</code>)</li>
-<li>Database resources (20 points)</li>
-<li>Network/security resources (15 points)</li>
+<li>Environment: production 30, staging 15, development 5, any other 0</li>
+<li>Destroyed resources: 20 per resource</li>
+<li>Replaced resources: 15 per resource</li>
+<li>Drift detected: 25 (<code>input.change.drift_detected</code>; set by the <code>tfdriftcheck</code> plugin)</li>
+<li>Resources added, changed or destroyed: more than 10: 10, more than 20: 15</li>
+<li>Database resources (a name in <code>resources_affected</code> containing <code>database</code>, <code>rds</code> or <code>sql</code>): 20</li>
+<li>Network/security resources (<code>security_group</code>, <code>firewall</code>, <code>vpc</code> or <code>subnet</code>): 15</li>
+<li>Security (<code>security_scan</code> plugin): known exploited 30, public exploit 20, new
+high/critical findings 10, past fix deadline 15, denied license 10</li>
+<li>Cost (<code>c3x</code> plugin, see <code>policies/cost.rego</code>): above the threshold 10, far above 20</li>
 </ul>
 <p><strong>Risk levels:</strong></p>
 <ul>
@@ -219,35 +269,41 @@ curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:81
         &quot;plan_summary&quot;: {
           &quot;add&quot;: [],
           &quot;change&quot;: [],
-          &quot;destroy&quot;: [&quot;aws_db_instance.main&quot;],
+          &quot;destroy&quot;: [&quot;aws_rds_cluster.main&quot;],
           &quot;replace&quot;: []
         },
-        &quot;resources_affected&quot;: [&quot;aws_db_instance.main&quot;],
+        &quot;resources_affected&quot;: [&quot;aws_rds_cluster.main&quot;],
         &quot;drift_detected&quot;: false
       }
     }
   }'
 
-# Result:
+# Result (abridged; the package also returns each *_risk term):
 # {
 #   &quot;result&quot;: {
 #     &quot;risk_level&quot;: &quot;high&quot;,
 #     &quot;risk_score&quot;: 70,
 #     &quot;risk_factors&quot;: [
-#       &quot;Environment: production (+30)&quot;,
+#       &quot;Affects database resources (+20)&quot;,
 #       &quot;Destroys 1 resources (+20)&quot;,
-#       &quot;Affects database resources (+20)&quot;
+#       &quot;Environment: production (+30)&quot;
 #     ],
 #     &quot;recommendations&quot;: [
+#       &quot;Create runbook with rollback procedures&quot;,
+#       &quot;Estimate the monthly cost of this change (c3x plugin)&quot;,
 #       &quot;Requires senior engineer review&quot;,
-#       &quot;Take backups before applying destructive changes&quot;,
-#       &quot;Schedule maintenance window and notify stakeholders&quot;
+#       &quot;Run and pass all tests before production deployment&quot;,
+#       &quot;Schedule maintenance window and notify stakeholders&quot;,
+#       &quot;Take backups before applying destructive changes&quot;
 #     ]
 #   }
 # }
 </code></pre>
 <h3 id="inputs-from-plugins">Inputs from plugins</h3>
-<p>Plugins add facts to <code>input.change</code> before every decision:</p>
+<p><code>input.change</code> is built by <code>core/policy.py</code> (<code>risk_input_for_change</code>): <code>change_id</code>,
+<code>environment</code>, <code>author</code>, <code>risk_level</code>, <code>plan_summary</code>, <code>resources_affected</code>,
+<code>tests_passed</code>, <code>drift_detected</code>, <code>has_runbook</code> and <code>cost</code>. Plugins add facts to it
+before every decision:</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -257,6 +313,11 @@ curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:81
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>input.change.security</code> (<code>level</code>, <code>reasons</code>, <code>known_exploited</code>, <code>public_exploits</code>, <code>new_high_critical</code>, <code>overdue</code>, <code>denied_licenses</code>, ...)</td>
+<td><code>security_scan</code></td>
+<td><code>policies/change_approval.rego</code>: a third approver; <code>policies/risk_assessment.rego</code>: security risk. See <a href="security-scan.html">Security Scan</a></td>
+</tr>
 <tr>
 <td><code>input.change.cost</code> (<code>available</code>, <code>diff_monthly</code>, <code>currency</code>, <code>policy</code> with the cost rule in force)</td>
 <td><code>c3x</code></td>
@@ -269,19 +330,28 @@ curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:81
 </tr>
 </tbody>
 </table></div>
-<p>A plugin that is not loaded adds nothing: <code>cost</code> is then absent (treated as cost
-unavailable) and <code>drift_detected</code> is false.</p>
+<p>A plugin that is not loaded adds nothing: <code>security</code> is then absent, <code>cost</code> is
+<code>{&quot;available&quot;: false}</code> and <code>drift_detected</code> comes from the change's payload (false
+unless set there).</p>
 <h3 id="deployment-window-policy">Deployment Window Policy</h3>
 <p>Location: <code>policies/deployment_window.rego</code></p>
+<p>Diffplane sends <code>input.deployment</code> with <code>environment</code>, <code>datacenter</code>, <code>executor</code>,
+<code>repository</code>, <code>change_id</code>, <code>timestamp</code> (now, UTC) and <code>is_emergency</code>. Diffplane always
+sends <code>is_emergency: false</code>; there is no way to request an emergency deployment.</p>
 <p><strong>Rules:</strong></p>
 <ul>
-<li>Development: 24/7 allowed</li>
-<li>Staging: 24/7 allowed</li>
-<li>Production: Mon-Fri 9 AM - 5 PM UTC only</li>
-<li>Emergency deployments: override with <code>is_emergency: true</code></li>
-<li>Holiday freeze periods (production): 24 December to 7 January, and whole days listed
-as <code>data.freeze_periods</code> (<code>[&quot;2026-12-31&quot;, ...]</code>)</li>
-<li>Code freezes: named, time-bound, as <code>data.diffplane_freezes</code> (below)</li>
+<li>Development and staging: allowed at any time, outside a code freeze that covers them.</li>
+<li>Production without a datacenter: Monday to Friday, 09:00 to 17:00 UTC.</li>
+<li>Production with a datacenter: only inside that datacenter's window for the executor
+(or its <code>*</code> window). The defaults are for <code>dc1</code> and <code>dc2</code>; set your own as
+<code>data.diffplane_windows</code>, which replaces them. A datacenter or executor with no
+window is never deployed to.</li>
+<li>Any other environment name: never allowed (the policy has no <code>allow</code> rule for it).</li>
+<li>Holiday freeze (production): 24 December to 7 January, and whole days listed as
+<code>data.freeze_periods</code> (<code>[&quot;2026-12-31&quot;, ...]</code>).</li>
+<li>Code freezes: named, time-bound, as <code>data.diffplane_freezes</code> (below).</li>
+<li><code>is_emergency: true</code> would bypass all of the above for production; Diffplane never
+sends it.</li>
 </ul>
 <h4 id="code-freezes">Code freezes</h4>
 <p>A code freeze stops every deployment it covers, however it is asked for: a GitLab
@@ -336,8 +406,8 @@ reviewed and recorded:</p>
 <p>A refused request says which freeze and until when, for example in the GitLab job:
 <code>Deployment window block: Code freeze year-end-release (Year-end release freeze) until 2027-01-04T08:00:00Z: no OpenTofu deployments to production</code>. The freeze is checked
 when the deployment is requested and again just before it runs, so a deployment
-queued before the freeze started does not start during it. Emergency deployments
-(<code>is_emergency</code>) are not covered.</p>
+queued before the freeze started does not start during it. Code freezes apply only
+when <code>OPA_SERVER</code> is set.</p>
 <p><strong>Test deployment window:</strong></p>
 <pre><code class="language-bash"># Check if deployment is allowed now
 curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/diffplane/deployment_window/allow \
@@ -355,21 +425,21 @@ curl -X POST -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:81
 </code></pre>
 <h2 id="integration-with-diffplane">Integration with Diffplane</h2>
 <h3 id="using-opa-client">Using OPA Client</h3>
+<p><code>opa_client.py</code> wraps the three main packages:</p>
 <pre><code class="language-python">from opa_client import get_opa_client
 
-opa = get_opa_client()
+opa = get_opa_client()  # OPA_SERVER, OPA_TIMEOUT, OPA_TOKEN
 
-# Check approval requirement
+# Approval policy (diffplane.approval)
 result = await opa.check_approval(change_data)
-if result[&quot;requires_approval&quot;]:
-    print(f&quot;Requires {result['required_approvers']} approver(s)&quot;)
+print(f&quot;Policy asks for {result['required_approvers']} approver(s)&quot;)
 
-# Assess risk
+# Risk (diffplane.risk)
 risk = await opa.assess_risk(change_data)
 print(f&quot;Risk: {risk['risk_level']} (score: {risk['risk_score']})&quot;)
 print(&quot;Factors:&quot;, risk['risk_factors'])
 
-# Check deployment window
+# Deployment window (diffplane.deployment_window)
 window = await opa.check_deployment_window({
     &quot;environment&quot;: &quot;production&quot;,
     &quot;timestamp&quot;: datetime.utcnow().isoformat() + &quot;Z&quot;,
@@ -378,56 +448,35 @@ window = await opa.check_deployment_window({
 if not window[&quot;allow&quot;]:
     print(&quot;Deployment blocked:&quot;, window[&quot;deny&quot;])
 </code></pre>
-<h3 id="api-endpoints">API Endpoints</h3>
-<p>Add to <code>main.py</code>:</p>
-<pre><code class="language-python">from opa_client import get_opa_client
-
-opa_client = get_opa_client()
-
-@app.post(&quot;/api/changes/{change_id}/evaluate-policy&quot;)
-async def evaluate_change_policy(
-    change_id: str,
-    db: Session = Depends(get_db),
-    user: Dict = Depends(require_role(&quot;viewer&quot;))
-):
-    &quot;&quot;&quot;Evaluate all policies for a change&quot;&quot;&quot;
-    change = db.query(Change).filter(Change.change_id == change_id).first()
-    if not change:
-        raise HTTPException(status_code=404, detail=&quot;Change not found&quot;)
-    
-    # Convert to dict for OPA
-    change_data = {
-        &quot;change_id&quot;: change.change_id,
-        &quot;environment&quot;: change.environment,
-        &quot;risk_level&quot;: change.risk_level,
-        &quot;plan_summary&quot;: change.plan_summary,
-        &quot;resources_affected&quot;: change.resources_affected or []
-    }
-    
-    # Evaluate policies
-    approval = await opa_client.check_approval(change_data)
-    risk = await opa_client.assess_risk(change_data)
-    
-    return {
-        &quot;approval&quot;: approval,
-        &quot;risk&quot;: risk
-    }
-</code></pre>
+<h3 id="api-endpoint">API Endpoint</h3>
+<p><code>POST /api/changes/{change_id}/evaluate-policy</code> (viewer and above; <code>api/changes.py</code>,
+<code>services/policy_check.py</code>) evaluates the approval and risk packages for a change with
+the same input the approval and deploy paths use. It returns <code>approval</code>, <code>risk</code>,
+flattened copies of their fields, <code>required_approvers</code> (at least 2) and
+<code>policy_engine_available</code>. When OPA answers, the change's stored <code>risk_score</code> is
+updated to the policy's score.</p>
 <h2 id="writing-custom-policies">Writing Custom Policies</h2>
+<p>Only the rules listed in the <a href="#overview">Overview</a> affect what Diffplane does. A new
+package, or a new rule that nothing reads, has no effect.</p>
 <h3 id="example-team-specific-approval">Example: Team-Specific Approval</h3>
 <pre><code class="language-rego">package diffplane.approval
+
+import future.keywords.in
 
 # Team-specific approval requirements
 is_authorized_approver(approver, change) {
     # Extract team from change metadata
     team := change.metadata.team
-    
+
     # Check if approver is in team's approver list
     approver.username in data.teams[team].approvers
 }
 </code></pre>
+<p>This changes <code>allow</code> and <code>deny</code>, which Diffplane reports but does not use to count
+approvals (see <a href="#change-approval-policy">Change Approval Policy</a>). Diffplane does not
+send <code>change.metadata</code>; the rule only matches inputs that include it.</p>
 <p>Load team data:</p>
-<pre><code class="language-bash">curl -X PUT http://localhost:8181/v1/data/teams \
+<pre><code class="language-bash">curl -X PUT -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data/teams \
   -d '{
     &quot;platform&quot;: {
       &quot;approvers&quot;: [&quot;alice&quot;, &quot;bob&quot;]
@@ -439,6 +488,8 @@ is_authorized_approver(approver, change) {
 </code></pre>
 <h3 id="example-resource-specific-rules">Example: Resource-Specific Rules</h3>
 <pre><code class="language-rego">package diffplane.risk
+
+import future.keywords.in
 
 # Extra risk for specific resource types
 resource_specific_risk = risk {
@@ -453,14 +504,18 @@ has_public_access(resource) {
     input.change.resource_details[resource].public_access == true
 }
 </code></pre>
+<p>A new term only changes the score once it is added to the <code>risk_score</code> sum in
+<code>policies/risk_assessment.rego</code>, and it must then be defined (for example with
+<code>default resource_specific_risk = 0</code>) or the whole sum is undefined. Diffplane does
+not send <code>resource_details</code>.</p>
 <h2 id="testing-policies">Testing Policies</h2>
 <h3 id="unit-tests-with-opa">Unit Tests with OPA</h3>
-<p>Create a test file alongside the policy — for example <code>policies/change_approval_test.rego</code>.
-OPA's convention is a <code>_test.rego</code> suffix and rules named <code>test_*</code>, run with
-<code>opa test policies/</code>:</p>
+<p>Tests live next to the policies (<code>policies/*_test.rego</code>, for example
+<code>policies/change_approval_test.rego</code>). OPA's convention is a <code>_test.rego</code> suffix and
+rules named <code>test_*</code>:</p>
 <pre><code class="language-rego">package diffplane.approval
 
-test_low_risk_dev_auto_approved {
+test_low_risk_dev_still_requires_approval {
     requires_approval with input as {
         &quot;change&quot;: {
             &quot;environment&quot;: &quot;development&quot;,
@@ -484,16 +539,17 @@ test_production_requires_approval {
 <pre><code class="language-bash">curl http://localhost:8181/health
 </code></pre>
 <h3 id="list-loaded-policies">List Loaded Policies</h3>
-<pre><code class="language-bash">curl http://localhost:8181/v1/policies
+<pre><code class="language-bash">curl -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/policies
 </code></pre>
 <h3 id="query-policy-data">Query Policy Data</h3>
-<pre><code class="language-bash">curl http://localhost:8181/v1/data
+<pre><code class="language-bash">curl -H &quot;Authorization: Bearer $OPA_TOKEN&quot; http://localhost:8181/v1/data
 </code></pre>
 <h2 id="production-deployment">Production Deployment</h2>
 <h3 id="docker-compose">Docker Compose</h3>
 <pre><code class="language-yaml">services:
   opa:
-    image: openpolicyagent/opa:0.68.0
+    # The -debug image includes wget, which the healthcheck needs.
+    image: openpolicyagent/opa:0.68.0-debug
     command: [&quot;run&quot;, &quot;--server&quot;, &quot;--addr=0.0.0.0:8181&quot;,
               &quot;--authentication=token&quot;, &quot;--authorization=basic&quot;,
               &quot;--watch&quot;, &quot;/policies&quot;]
@@ -515,7 +571,11 @@ metadata:
   name: opa
 spec:
   replicas: 2
+  selector:
+    matchLabels: { app: opa }
   template:
+    metadata:
+      labels: { app: opa }
     spec:
       containers:
       - name: opa
@@ -543,22 +603,6 @@ spec:
 </code></pre>
 <p>Restrict who can reach port 8181 with a NetworkPolicy as well; the token is the
 second line of defence, not the only one.</p>
-<h2 id="benefits">Benefits</h2>
-<ul>
-<li><strong>Auditable</strong>: All policy decisions are logged</li>
-<li><strong>Testable</strong>: Unit test policies like code</li>
-<li><strong>Flexible</strong>: Update policies without code changes</li>
-<li><strong>Consistent</strong>: Same rules across all changes</li>
-<li><strong>Traceable</strong>: See exactly why decisions were made</li>
-</ul>
-<h2 id="next-steps">Next Steps</h2>
-<ol>
-<li>✅ Review example policies in <code>policies/</code></li>
-<li>✅ Test policies with your change data</li>
-<li>✅ Customize for your organization's needs</li>
-<li>✅ Add to CI/CD pipeline</li>
-<li>✅ Monitor policy decisions in audit logs</li>
-</ol>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/OPA_INTEGRATION.md">docs/OPA_INTEGRATION.md</a></p>
 </main>

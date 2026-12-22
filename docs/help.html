@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -169,11 +169,9 @@ setting, follow the &quot;Reference&quot; link at the end of each guide.</p>
 </table></div>
 <p><strong>Roles.</strong> Who may see and do what, including the read-only <code>auditor</code> role and what it
 sees in place of secrets, is in <a href="roles-and-permissions.html">Roles and permissions</a>.</p>
-<p><strong>Times.</strong> Diffplane stores every time in UTC and shows it in your browser's time zone,
-on every page and in the plugin pages alike. Exported PDFs and JSON records give UTC.</p>
-<p>Each guide will have a short video of the feature in action. Animated walkthroughs of
-every UI workflow (Ansible and OpenTofu executors, Tofu State Viz, the compliance
-tools) are in <a href="ui-walkthroughs.html">UI walkthroughs</a>.</p>
+<p><strong>Times.</strong> Diffplane stores times in UTC and the UI shows them in your browser's time
+zone. Exported PDFs and JSON records give UTC.</p>
+<p>Animated walkthroughs of UI workflows are in <a href="ui-walkthroughs.html">UI walkthroughs</a>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/HELP.md">docs/HELP.md</a></p>
 </main>

@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item active" aria-current="page" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -116,19 +116,22 @@ ignored; it used to be honoured, which let one person file evidence as already
 approved.</li>
 <li><strong>Review.</strong> <code>POST /api/compliance/evidence/{id}/review</code> with
 <code>{&quot;decision&quot;: &quot;approved&quot; | &quot;rejected&quot;, &quot;comment&quot;: &quot;...&quot;}</code> (admin). The reviewer must
-not be the submitter. Evidence filed before submitters were recorded can still be
-reviewed, and the audit record says the submitter could not be checked.</li>
+not be the submitter. Only evidence in <code>pending_review</code> can be reviewed. Approving
+evidence moves a control from <code>pending_evidence</code> to <code>satisfied</code>. Evidence filed
+before submitters were recorded can still be reviewed, and the audit record says the
+submitter could not be checked.</li>
 <li><strong>Attest.</strong> <code>POST /api/compliance/attestations/sign</code> (admin) writes an
 Ed25519-signed record chained to its predecessor, covering the digests of the
-control's approved evidence. It is refused when the control has no approved
-evidence.</li>
+control's approved evidence, and sets the control to <code>satisfied</code>. It is refused
+when the control has no approved evidence.</li>
 </ol>
 <p>Evidence digests are SHA-256 content fingerprints, not signatures. Attribution comes
 from <code>submitted_by</code> and <code>reviewed_by</code>. See
 <a href="tamper-evident-ledger.html">docs/TAMPER_EVIDENT_LEDGER.md</a> for the signing
-and chaining model. Signing requires <code>ATTESTATION_SIGNING_KEY</code> (see
-<code>scripts/generate_signing_key.py</code>) and <code>LEDGER_HMAC_KEY</code>; without them attestations
-are recorded unsigned and a warning is logged.</p>
+and chaining model. Attestations are signed with <code>ATTESTATION_SIGNING_KEY</code> (see
+<code>scripts/generate_signing_key.py</code>); without it they are recorded unsigned and a warning
+is logged. The chain hash is an HMAC keyed with <code>LEDGER_HMAC_KEY</code>; without it the chain
+uses a plain SHA-256 and a warning is logged (<code>core/ledger.py</code>).</p>
 <h2 id="endpoints">Endpoints</h2>
 <ul>
 <li><code>GET /api/compliance/frameworks</code>: framework packs loaded in this instance.</li>
@@ -138,8 +141,8 @@ are recorded unsigned and a warning is logged.</p>
 <li><code>GET /api/compliance/evidence</code>: list evidence. Filter with <code>?control_code=</code> and <code>?status=</code>.</li>
 <li><code>POST /api/compliance/evidence/{id}/review</code>: approve or reject evidence (admin, not the submitter).</li>
 <li><code>POST /api/compliance/attestations/sign</code>: sign off a control (admin).</li>
-<li><code>GET /api/compliance/attestations</code>: list ledger records.</li>
-<li><code>GET /api/compliance/attestations/verify</code>: check the chain and every signature.</li>
+<li><code>GET /api/compliance/attestations</code>: list ledger records. Filter with <code>?control_code=</code>.</li>
+<li><code>GET /api/compliance/attestations/verify</code>: check the chain and every signature. Only signatures made with this installation's key or a key listed in <code>ATTESTATION_TRUSTED_PUBLIC_KEYS</code> / <code>GOVERNANCE_TRUSTED_PUBLIC_KEYS</code> count as valid.</li>
 </ul>
 <p>The old <code>/api/plugins/attestation_ledged_soc2/...</code> paths are still served, hidden from
 the API schema, so existing pipelines keep working.</p>

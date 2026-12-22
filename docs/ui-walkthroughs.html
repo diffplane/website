@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -104,8 +104,9 @@ compose stack in development mode plus two demo datacenters (see
 ran: Ansible through Receptor nodes onto the datacenters' hosts, OpenTofu on each
 datacenter's executor. The orange <strong>DEVELOPMENT MODE!</strong> bar at the top of each clip
 is that stack's warning; a production installation (<code>DIFFPLANE_ENV=PRODUCTION</code>) has none.</p>
-<p>The demo users are <code>admin</code>, <code>editor</code> and <code>reviewer</code> (passwords <code>&lt;user&gt;pass</code>). Clips
-are recorded as <code>admin</code> unless noted.</p>
+<p>The clips use the demo users <code>admin</code>, <code>editor</code> and <code>reviewer</code> (passwords
+<code>&lt;user&gt;pass</code>; <code>docker-compose.yml</code> also defines <code>viewer</code>, <code>approver</code> and <code>auditor</code>).
+Clips are recorded as <code>admin</code> unless noted.</p>
 <p><strong>Contents</strong></p>
 <ul>
 <li><a href="#ansible-executor">Ansible executor</a>: <a href="#receptor-nodes">Receptor nodes</a> ·
@@ -254,8 +255,8 @@ change through reviewed commits to <code>policies/</code>, so the import API is 
 <p><img src="assets/docs/images/gifs/compliance-opa-policies.gif" alt="View the approval and deployment-window policies as graphs and source; an import refused by configuration" loading="lazy" /></p>
 <h3 id="security-scan-and-mitigations">Security scan and mitigations</h3>
 <p><strong>Security</strong> shows each change's scan results against CISA KEV, Exploit-DB, EPSS and
-OSV. A finding exploited in the wild raises the level to <em>elevated</em> and asks for a
-third approver. On the change, <strong>Mitigate</strong> proposes a false positive, accepted risk
+OSV. A finding exploited in the wild raises the level to <em>elevated</em>, and the shipped
+OPA approval policy then asks for a third approver. On the change, <strong>Mitigate</strong> proposes a false positive, accepted risk
 or compensating control, with a reason and an expiry. A security approver other than
 the proposer decides. <strong>Mitigations</strong> and <strong>Official sources and recent threats</strong> are
 on the same page. Reference: <a href="security-scan.html">Security scan</a>.</p>
@@ -302,7 +303,8 @@ Recorded as <code>admin</code>, then <code>admin2</code> for the approval.</p>
 <p><img src="assets/docs/images/gifs/tofu-cost-estimation.gif" alt="A change priced above its cost rule needs a third approver; a workspace rule proposed by one admin and approved by another" loading="lazy" /></p>
 <hr />
 <h2 id="drift-check">Drift check</h2>
-<p>Every hour each OpenTofu workspace is checked: <code>tofu plan -refresh-only -detailed-exitcode</code>, and an inventory of cloud resources no state manages. Drift opens a
+<p>Every hour by default (<code>DRIFT_CHECK_INTERVAL</code>, <code>0</code> turns it off) each OpenTofu
+workspace is checked: <code>tofu plan -refresh-only -detailed-exitcode</code>, and an inventory of cloud resources no state manages. Drift opens a
 <code>drift</code> change and adds +25 risk to every change of that workspace until a check finds
 it in sync again or the drift change is approved. The dashboard's <strong>Drift</strong> card filters
 them; the <strong>Drift</strong> page (Infrastructure) lists every workspace, its checks, and what the

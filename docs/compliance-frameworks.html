@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -107,7 +107,8 @@ must cover elsewhere. Your auditor or QSA decides what counts. This page is not 
 advice.</p>
 <p><strong>Status</strong> in the tables below:</p>
 <ul>
-<li><strong>Covered</strong>: Diffplane enforces the control and keeps evidence an auditor can check.</li>
+<li><strong>Covered</strong>: within Diffplane, Diffplane enforces the control and keeps evidence an
+auditor can check. Whether that satisfies the requirement is the auditor's call.</li>
 <li><strong>Partly</strong>: Diffplane helps, but the control also needs a process or another tool.</li>
 <li><strong>Not covered</strong>: outside what Diffplane does. Plan for it elsewhere.</li>
 </ul>
@@ -118,11 +119,17 @@ signatures are not enforced, and demo passwords are allowed
 (<a href="help-development-mode.html">Development mode</a>). For an audited installation:</p>
 <ol>
 <li>Set <code>DIFFPLANE_ENV=PRODUCTION</code>. The Helm chart does by default. Diffplane then refuses
-to start without <code>LEDGER_HMAC_KEY</code> and a signing key, or with development secrets or
-demo passwords. A database that ran in production cannot later start in another mode.</li>
+to start without <code>LEDGER_HMAC_KEY</code> and a governance signing key
+(<code>GOVERNANCE_SIGNING_KEY</code> or <code>SIGNER_BACKEND=vault-transit</code>), or with the published
+development secrets or demo passwords (<code>core/startup_checks.py</code>). A database that ran
+in production cannot later start in another mode.</li>
 <li>Use Keycloak (<code>AUTH_MODE</code> other than <code>basic</code>) and require MFA there. Diffplane has no
 MFA of its own.</li>
-<li>Run OPA. Diffplane fails closed when OPA cannot answer.</li>
+<li>Run OPA and set <code>OPA_SERVER</code> (empty in the Helm chart's defaults). Without it,
+deployment windows and code freezes are not checked and every change needs exactly
+two approvers; the third-approver rules for security, cost and unscanned production
+changes are OPA rules. With it, Diffplane fails closed when OPA cannot answer, unless
+<code>OPA_FAIL_OPEN=true</code>.</li>
 <li>Install the signed chart (<a href="help-install-helm.html">Installing with Helm</a>).</li>
 <li>Ship the audit log to your SIEM or log archive and set its retention there.</li>
 </ol>
@@ -138,12 +145,12 @@ MFA of its own.</li>
 <tbody>
 <tr>
 <td>Approvals, four-eyes (<a href="help-approvals.html">Approving a change</a>)</td>
-<td>Every change needs two approvers other than its author, a third for a serious scan result or an unscanned production change. Approvals are bound to the commit, repository, environment and targets, and are signed. Production needs a successful staging deployment first.</td>
+<td>Every change needs two approvers other than its author. With OPA, policy can raise that to three: a serious scan result, an unscanned production change, or a cost above the workspace's threshold. Approvals are given in Diffplane (UI or <code>POST /api/changes/{id}/approve</code> with the reviewed <code>commit_sha</code>) or, where an admin enables it per GitLab project, read from GitLab merge request approvals and recorded by Diffplane. Only approvals recorded for the commit being deployed count. Each is recorded with the commit, repository, environment and targets, and signed. For a release change whose targets are chained (for example staging, then production), a later target deploys a commit only after it deployed successfully to the earlier one.</td>
 <td>Covered</td>
 </tr>
 <tr>
 <td>Deployments (<a href="help-deploying.html">Deploying an approved change</a>)</td>
-<td>Only the approved commit runs, from a signed deployment order, inside its deployment window.</td>
+<td>Only the approved commit runs, from a signed deployment order. With OPA, only inside its deployment window.</td>
 <td>Covered</td>
 </tr>
 <tr>
@@ -173,13 +180,13 @@ MFA of its own.</li>
 </tr>
 <tr>
 <td>OPA policies (<a href="opa-integration.html">OPA integration</a>)</td>
-<td>Approval count, risk and deployment windows as reviewed code. Fails closed.</td>
+<td>Approval count, risk and deployment windows as reviewed code. Fails closed. Only when <code>OPA_SERVER</code> is set.</td>
 <td>Covered</td>
 </tr>
 <tr>
 <td>Webhooks (<a href="webhook-replay-protection.html">Webhook replay protection</a>)</td>
-<td>Signature checks and replay protection on every incoming webhook.</td>
-<td>Covered</td>
+<td>Secret or signature checks on the GitLab, GitHub, Renovate and Flux webhooks. Replay protection on the GitLab and GitHub webhooks only.</td>
+<td>Partly</td>
 </tr>
 <tr>
 <td>Notifications (<a href="notifications.html">Notifications</a>)</td>
@@ -208,7 +215,7 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 <tr>
 <td><code>security_scan</code> (<a href="security-scan.html">Security scan</a>)</td>
 <td>Vulnerabilities, exploited-now feeds (KEV, EPSS), SBOM, license policy and fix deadlines per severity.</td>
-<td>Yes. It is advice, not a veto: serious findings add an approver and risk, but an approved change still deploys.</td>
+<td>Yes. It is advice, not a veto: with OPA, serious findings add an approver and risk, but an approved change still deploys.</td>
 </tr>
 <tr>
 <td><code>secrets_manager</code> (<a href="help-secret-rotation.html">Rotating a secret</a>)</td>
@@ -237,8 +244,8 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 </tr>
 <tr>
 <td><code>ansible_receptor</code> (<a href="help-receptor-nodes.html">Receptor nodes</a>)</td>
-<td>Ansible runs on mTLS nodes that only accept signed work.</td>
-<td>Yes</td>
+<td>Ansible runs on Receptor nodes; with <code>RECEPTOR_SIGN_WORK=true</code> (set by the Helm chart with <code>receptor.enabled</code>) over mTLS, and nodes accept only work signed by Diffplane.</td>
+<td>Yes, with signing on</td>
 </tr>
 <tr>
 <td><code>ansible_facts</code></td>
@@ -251,8 +258,13 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 <td>Yes</td>
 </tr>
 <tr>
-<td><code>github_actions</code>, <code>argocd</code></td>
-<td>Pipeline and GitOps status, approval gates.</td>
+<td><code>github_actions</code></td>
+<td>Workflow run status, recorded for monitoring. It does not gate deployments.</td>
+<td>Yes, as a record</td>
+</tr>
+<tr>
+<td><code>argocd</code></td>
+<td>Application status; real syncs are refused outside an approved change.</td>
 <td>Yes</td>
 </tr>
 <tr>
@@ -284,8 +296,8 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 <tbody>
 <tr>
 <td>CC8.1 Change management: authorise, test, approve, implement</td>
-<td>Four-eyes approvals bound to the commit, staging before production, signed deployment orders, deployment records, signed SOC 2 change records</td>
-<td>Covered</td>
+<td>Four-eyes approvals recorded against the commit being deployed, staging before production for chained release targets, signed deployment orders, deployment records, signed SOC 2 change records</td>
+<td>Partly: testing is evidenced only by the latest pipeline status and, for chained release targets, a successful earlier deployment</td>
 </tr>
 <tr>
 <td>CC6.1 Logical access: authentication</td>
@@ -300,7 +312,7 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 <tr>
 <td>CC7.1 Detecting configuration changes and vulnerabilities</td>
 <td>Drift check, security scan, tamper-evident Terraform state</td>
-<td>Covered</td>
+<td>Partly: drift is detected only for infrastructure under OpenTofu</td>
 </tr>
 <tr>
 <td>CC7.2 Monitoring for anomalies</td>
@@ -336,8 +348,8 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 <tbody>
 <tr>
 <td>6.5.1 Change procedures: reason, security impact, approval, testing</td>
-<td>Change records, risk score and security scan, four-eyes approval, staging first, signed PCI change log</td>
-<td>Covered</td>
+<td>Change records, risk score and security scan, four-eyes approval, staging first for chained release targets, signed PCI change log</td>
+<td>Partly: testing is evidenced only by pipeline status and, for chained release targets, a successful earlier deployment</td>
 </tr>
 <tr>
 <td>6.5.2 Confirm PCI DSS requirements after a significant change</td>
@@ -356,8 +368,8 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 </tr>
 <tr>
 <td>7.2.1 / 7.2.2 Access by role, least privilege</td>
-<td>Four roles, server-enforced</td>
-<td>Covered</td>
+<td>Four roles, server-enforced, for Diffplane itself</td>
+<td>Partly: covers access to Diffplane only; roles are assigned in Keycloak</td>
 </tr>
 <tr>
 <td>7.2.4 Review user accounts every six months</td>
@@ -371,8 +383,8 @@ out). For an audited installation, disable the ones marked <em>not ready</em> be
 </tr>
 <tr>
 <td>10.2 Audit logs for all actions</td>
-<td>Every change, approval, deployment, secret rotation and setting is logged</td>
-<td>Covered</td>
+<td>Changes, approvals, deployments, secret rotations and setting changes made in Diffplane are logged</td>
+<td>Partly: reads are not logged, and with Keycloak, logins are logged by Keycloak, not Diffplane</td>
 </tr>
 <tr>
 <td>10.3.2 / 10.3.4 Protect logs from change, detect changes</td>
@@ -416,23 +428,23 @@ as a system that affects that environment's security.</p>
 <tbody>
 <tr>
 <td>Art. 9(4)(e) ICT change management, with RTS 2024/1774 Art. 17</td>
-<td>Recorded, assessed, approved, tested and signed changes, signed DORA change records</td>
-<td>Covered</td>
+<td>Recorded, assessed, approved and signed changes, signed DORA change records</td>
+<td>Partly: testing is evidenced only by pipeline status and, for chained release targets, a successful earlier deployment</td>
 </tr>
 <tr>
-<td>Art. 9(4)(c) Strong authentication</td>
+<td>Art. 9(4)(d) Strong authentication</td>
 <td>From Keycloak only</td>
 <td>Partly</td>
 </tr>
 <tr>
-<td>Art. 9(4)(b) Access on a need-to-know basis</td>
+<td>Art. 9(4)(c) Access limited to what is required</td>
 <td>Four roles, auditor read-only with secrets masked</td>
 <td>Partly: no access review</td>
 </tr>
 <tr>
-<td>Art. 9(4)(d) Protection of keys and secrets</td>
-<td>Write-only rotation, values never shown</td>
-<td>Covered</td>
+<td>Art. 9(4)(d) Protection of cryptographic keys</td>
+<td>Write-only secret rotation, values never shown</td>
+<td>Partly: covers secrets rotated through <code>secrets_manager</code> only</td>
 </tr>
 <tr>
 <td>Art. 10 Detection of anomalous activity</td>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GitLab CI/CD Integration: Diffplane docs</title>
-  <meta name="description" content="The GitLab CI/CD plugin integrates Diffplane with GitLab pipelines to provide:">
+  <meta name="description" content="The gitlab_cicd plugin (plugins/gitlab_cicd/) connects Diffplane to GitLab. It:">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item active" aria-current="page" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -99,44 +99,53 @@
   <p class="crumbs"><a href="../docs/">Docs</a> / GitLab CI/CD Integration</p>
 <h1 id="gitlab-cicd-integration">GitLab CI/CD Integration</h1>
 <h2 id="overview">Overview</h2>
-<p>The GitLab CI/CD plugin integrates Diffplane with GitLab pipelines to provide:</p>
+<p>The <code>gitlab_cicd</code> plugin (<code>plugins/gitlab_cicd/</code>) connects Diffplane to GitLab. It:</p>
 <ul>
-<li><strong>Pre-deployment visibility</strong> - Monitor CI/CD pipelines before deployment</li>
-<li><strong>Approval gates</strong> - Require Diffplane approval before pipelines proceed</li>
-<li><strong>Webhook notifications</strong> - Real-time updates from GitLab</li>
-<li><strong>Pipeline monitoring</strong> - Track pipeline and job status</li>
-<li><strong>Change governance</strong> - Link infrastructure changes to CI/CD executions</li>
+<li>stores GitLab connections and the projects to monitor;</li>
+<li>records pipelines and jobs, from GitLab webhooks, a manual sync or a refresh;</li>
+<li>keeps one Change per release branch, with its authors, merge requests and pipelines
+(the release sync, <code>plugins/gitlab_cicd/release_sync.py</code>);</li>
+<li>optionally counts approvals given on a release's GitLab merge request
+(<code>plugins/gitlab_cicd/mr_approvals.py</code>);</li>
+<li>gives each recorded pipeline an approval status (<code>require_approval</code>,
+<code>auto_approve_patterns</code>). This status is a record in Diffplane only: nothing in
+Diffplane or GitLab waits for it, and it never counts toward a Change's approvals.</li>
 </ul>
+<p>All endpoints except the webhook need a signed-in user: the <code>diffplane_auth</code> cookie
+from <code>POST /login</code> (for example <code>curl -c cookies.txt -F username=... -F password=... http://localhost:8080/login</code>, then <code>-b cookies.txt</code>) or a Keycloak bearer token. The
+examples below leave the cookie out for brevity.</p>
 <h2 id="architecture">Architecture</h2>
 <pre><code>┌─────────────────────────────────────────────────────────────┐
 │                      GitLab Server                          │
 │                                                             │
-│  ┌──────────────┐         ┌──────────────┐                │
-│  │   Project    │         │   Pipeline   │                │
-│  │   (myapp)    │────────▶│   #12345     │                │
-│  └──────────────┘         └──────┬───────┘                │
-│                                   │                         │
-│                        Webhook    │   API                   │
-└───────────────────────────────────┼─────────────────────────┘
-                                    │
-                                    ▼
+│  ┌──────────────┐         ┌──────────────┐                  │
+│  │   Project    │         │   Pipeline   │                  │
+│  │   (myapp)    │────────▶│   #12345     │                  │
+│  └──────────────┘         └──────┬───────┘                  │
+│                                  │                          │
+│                       Webhook    │   API (GET only)         │
+└──────────────────────────────────┼──────────────────────────┘
+                                   │
+                                   ▼
 ┌─────────────────────────────────────────────────────────────┐
 │              Diffplane (GitLab Plugin)                      │
 │                                                             │
 │  ┌─────────────────┐       ┌──────────────────┐             │
 │  │ Webhook Handler │       │  API Client      │             │
-│  │ (signature and  │       │  (polls/queries) │             │
+│  │ (token and      │       │  (polls/queries) │             │
 │  │  replay checks) │       │                  │             │
 │  └────────┬────────┘       └────────┬─────────┘             │
 │           │                         │                       │
 │           ▼                         ▼                       │
 │  ┌──────────────────────────────────────────┐               │
-│  │          Pipeline Database               │               │
+│  │          Plugin tables                   │               │
 │  │  - Connections: access token and webhook │               │
-│  │    secret encrypted at rest              │               │
+│  │    secret encrypted at rest when         │               │
+│  │    ENCRYPTION_KEY is set                 │               │
 │  │  - Projects                              │               │
 │  │  - Pipelines (with approval status)      │               │
 │  │  - Jobs                                  │               │
+│  │  - Merge requests (release branches)     │               │
 │  └──────────────────────────────────────────┘               │
 │                                                             │
 │  ┌──────────────────────────────────────────┐               │
@@ -146,17 +155,13 @@
 │  │  - Deleted after 30 days                 │               │
 │  │    (WEBHOOK_EVENT_RETENTION_DAYS)        │               │
 │  └──────────────────────────────────────────┘               │
-│                                                             │
-│  ┌──────────────────────────────────────────┐               │
-│  │        Approval Gate Logic               │               │
-│  │  - Auto-approve patterns                 │               │
-│  │  - Manual approval workflow              │               │
-│  └──────────────────────────────────────────┘               │
 └─────────────────────────────────────────────────────────────┘
 </code></pre>
-<h2 id="key-features">Key Features</h2>
+<h2 id="features">Features</h2>
 <h3 id="1-gitlab-connection-management">1. GitLab Connection Management</h3>
-<p>Connect multiple GitLab instances (SaaS or self-hosted):</p>
+<p>Connect one or more GitLab instances (<a href="http://gitlab.com">gitlab.com</a> or self-hosted). Admin only. Diffplane
+checks the token with <code>GET /api/v4/version</code> before saving; <code>gitlab_url</code> is the
+instance's base URL (a trailing <code>/api/v4</code> is removed).</p>
 <pre><code class="language-bash"># Add GitLab connection
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/connections \
   -H &quot;Content-Type: application/json&quot; \
@@ -168,51 +173,43 @@ curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/connections \
   }'
 </code></pre>
 <h3 id="2-project-monitoring">2. Project Monitoring</h3>
-<p>Register GitLab projects to monitor:</p>
+<p>Register GitLab projects to monitor (editor). Give the project as <code>project</code> (numeric
+ID, <code>group/project</code> path or project URL) or as <code>project_id</code>. Name, path, URL and default
+branch are read from GitLab; <code>default_branch</code> in the request overrides GitLab's.</p>
 <pre><code class="language-bash"># Add project to monitor
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects \
   -H &quot;Content-Type: application/json&quot; \
   -d '{
     &quot;connection_id&quot;: 1,
-    &quot;project_id&quot;: 12345,
-    &quot;project_name&quot;: &quot;myapp&quot;,
-    &quot;project_path&quot;: &quot;myorg/myapp&quot;,
-    &quot;web_url&quot;: &quot;https://gitlab.com/myorg/myapp&quot;,
-    &quot;default_branch&quot;: &quot;main&quot;,
+    &quot;project&quot;: &quot;myorg/myapp&quot;,
     &quot;require_approval&quot;: true,
-    &quot;auto_approve_patterns&quot;: [&quot;main&quot;, &quot;develop&quot;, &quot;release/*&quot;]
+    &quot;auto_approve_patterns&quot;: [&quot;main&quot;, &quot;develop&quot;, &quot;release/&quot;]
   }'
 </code></pre>
 <h3 id="3-webhook-integration">3. Webhook Integration</h3>
-<p>GitLab automatically notifies Diffplane of pipeline events:</p>
 <p><strong>Setup in GitLab:</strong></p>
 <ol>
 <li>Go to <strong>Project → Settings → Webhooks</strong></li>
 <li>Add webhook URL: <code>https://diffplane.example.com/api/plugins/gitlab_cicd/webhook</code></li>
-<li>Set secret token (matches <code>webhook_secret</code> in connection)</li>
-<li>Enable events:
-<ul>
-<li>✅ Pipeline events</li>
-<li>✅ Job events</li>
-<li>✅ Merge request events</li>
-<li>✅ Push events</li>
-</ul>
-</li>
+<li>Set secret token (matches <code>webhook_secret</code> in connection, or <code>GITLAB_WEBHOOK_SECRET</code>)</li>
+<li>Enable events: Pipeline events, Job events, Merge request events, Push events</li>
 <li>Save webhook</li>
 </ol>
-<p><strong>Supported Events:</strong></p>
+<p><strong>Handled events:</strong></p>
 <ul>
-<li><code>Pipeline Hook</code> - Pipeline created/updated/completed</li>
-<li><code>Job Hook</code> - Job started/completed/failed</li>
+<li><code>Pipeline Hook</code> - creates or updates the pipeline record (monitored projects only)</li>
+<li><code>Job Hook</code> - creates or updates the job record (pipelines Diffplane already has)</li>
 <li><code>Merge Request Hook</code> - MR into or out of a release branch opened, updated, merged or
 closed (or an already tracked MR retargeted): the project's release sync runs within
 seconds instead of at the next poll</li>
 <li><code>Push Hook</code> - push to, creation or deletion of a release branch: same</li>
 </ul>
 <p>Events of one burst (an MR opened plus its push) share one sync. The Changes page
-reloads by itself when a sync finishes. Polling (<code>GITLAB_RELEASE_SYNC_INTERVAL_SECONDS</code>)
-stays on as the fallback for missed deliveries, and is the only route when GitLab
-cannot reach Diffplane (e.g. <a href="http://gitlab.com">gitlab.com</a> and a Diffplane on a laptop).</p>
+reloads by itself when a sync finishes. Polling (<code>GITLAB_RELEASE_SYNC_INTERVAL_SECONDS</code>,
+default 300; 0 turns it off) stays on as the fallback for missed deliveries, and is the
+only route when GitLab cannot reach Diffplane (e.g. <a href="http://gitlab.com">gitlab.com</a> and a Diffplane on a
+laptop). A lighter watch (<code>GITLAB_RELEASE_WATCH_SECONDS</code>, default 30; 0 turns it off)
+lists release branches and open MRs and syncs a project when they change.</p>
 <h4 id="release-changes-and-their-authors">Release changes and their authors</h4>
 <p>Each release branch is one Change, created by <code>gitlab-sync</code>. Its authors -- who may
 not approve it (four-eyes, <code>services.approvals.change_authors</code>) -- are recorded in
@@ -239,10 +236,14 @@ squash commit), so release managers who merge are authors too. Without a merge b
 base, not the last deployed commit: commits already on the default branch are not
 counted. <code>authors_base</code> in the payload records the base used.</p>
 <h4 id="approving-a-release-in-gitlab">Approving a release in GitLab</h4>
-<p>Reviewers can approve a release on its merge request in GitLab; Diffplane counts the
-approval as theirs (<code>plugins/gitlab_cicd/mr_approvals.py</code>). It is off until an admin
-turns it on per repository and target: <strong>Repositories &gt; Deployment Environments &gt;
-GitLab MR approvals count</strong>, or</p>
+<p>A release Change is approved in Diffplane: in the UI, or with
+<code>POST /api/changes/{id}/approve</code> sending the <code>commit_sha</code> that was reviewed. When an
+admin turns it on per repository and target, approvals given on the release's merge
+request in GitLab are also read and recorded by Diffplane as the reviewer's approval
+(<code>plugins/gitlab_cicd/mr_approvals.py</code>). Either way, Diffplane counts only approvals
+recorded for the commit being deployed (<code>services/approvals.py</code>). To turn GitLab
+approvals on: <strong>Repositories &gt; Deployment Environments &gt; GitLab MR approvals count</strong>,
+or</p>
 <pre><code class="language-bash">curl -X PUT http://localhost:8080/api/plugins/gitlab_cicd/projects/1/release-settings \
   -H &quot;Content-Type: application/json&quot; -b admin.cookies \
   -d '{&quot;release_targets&quot;: [&quot;staging&quot;, &quot;production&quot;], &quot;gitlab_approval_targets&quot;: [&quot;staging&quot;]}'
@@ -300,71 +301,63 @@ attribute while users can edit it themselves or it is not declared, since anyone
 could then claim someone else's GitLab account. Keycloak 24+ has the user profile
 built in; on 23, start it with <code>--features=declarative-user-profile</code> and turn on
 <em>User Profile Enabled</em> in the realm settings. Other attribute names:
-<code>KEYCLOAK_GITLAB_USERNAME_ATTRIBUTE</code> (and <code>KEYCLOAK_GITHUB_USERNAME_ATTRIBUTE</code>,
-for GitHub later).</li>
+<code>KEYCLOAK_GITLAB_USERNAME_ATTRIBUTE</code> (default <code>gitlab_username</code>).</li>
 <li><strong>Or emails visible to the GitLab token</strong>: an admin token sees primary emails;
 otherwise users set a public email.</li>
 <li>With <code>GITLAB_RELEASE_WATCH_SECONDS</code> (default 30) the watch also reads the approvals
 of release MRs, so a new approval is imported within that interval.</li>
 </ul>
-<h3 id="4-approval-gates">4. Approval Gates</h3>
-<p>Control which pipelines require manual approval:</p>
-<pre><code class="language-python"># Configuration
-{
-  &quot;require_approval&quot;: true,  # All pipelines need approval
-  &quot;auto_approve_patterns&quot;: [
-    &quot;main&quot;,           # Auto-approve main branch
-    &quot;develop&quot;,        # Auto-approve develop branch
-    &quot;release/*&quot;,      # Auto-approve release branches
-    &quot;hotfix/*&quot;        # Auto-approve hotfixes
-  ]
+<h3 id="4-pipeline-approval-status">4. Pipeline Approval Status</h3>
+<p>Each pipeline gets an approval status once, when Diffplane first records it:</p>
+<ul>
+<li><code>require_approval</code> false: <code>not_required</code>;</li>
+<li><code>require_approval</code> true and the ref equals an <code>auto_approve_patterns</code> entry or starts
+with it: <code>approved</code>;</li>
+<li>otherwise: <code>pending</code>.</li>
+</ul>
+<p>Patterns are plain prefixes, not globs: <code>release/</code> matches <code>release/v2.4</code>, while
+<code>release/*</code> would only match a ref that literally starts with <code>release/*</code>.</p>
+<pre><code class="language-json">{
+  &quot;require_approval&quot;: true,
+  &quot;auto_approve_patterns&quot;: [&quot;main&quot;, &quot;develop&quot;, &quot;release/&quot;, &quot;hotfix/&quot;]
 }
 </code></pre>
 <blockquote>
-<p><strong>Not a deployment approval.</strong> <code>auto_approve_patterns</code> only sets the <em>approval
-status shown for a monitored pipeline</em> (for example to hide routine branch
-pipelines from the queue). It never counts toward a change's approvals: deploying
-still needs two approvers other than the author on the exact commit.</p>
+<p><strong>Not a deployment approval.</strong> The pipeline approval status is a record in
+Diffplane only. GitLab is not told about it, no pipeline or job waits for it, and it
+never counts toward a Change's approvals. Deploying a Change still needs approvals
+recorded for the exact commit being deployed (<code>services/approvals.py</code>; at least two
+people other than the authors).</p>
 </blockquote>
-<p><strong>Approval Workflow:</strong></p>
-<ol>
-<li><strong>Pipeline Triggered</strong> - Developer pushes to GitLab</li>
-<li><strong>Webhook Received</strong> - Diffplane receives event</li>
-<li><strong>Approval Check</strong>:
-<ul>
-<li>If branch matches <code>auto_approve_patterns</code> → <strong>Auto-approved</strong></li>
-<li>Otherwise → <strong>Pending approval</strong></li>
-</ul>
-</li>
-<li><strong>Manual Review</strong> - Approver reviews in Diffplane UI</li>
-<li><strong>Approval Decision</strong> - Approve or reject with comment</li>
-</ol>
-<pre><code class="language-bash"># Approve pipeline
+<p>A <code>pending</code> pipeline can be marked approved or rejected (editor). The endpoint refuses
+pipelines that are not <code>pending</code>. When OPA is configured it first asks
+<code>diffplane/approval/allow</code> (environment <code>production</code> if the ref contains
+<code>production</code>, else <code>staging</code>); a denial returns 403, an OPA error is logged and does
+not block. The decision is written to the audit log as <code>change.approve</code> or
+<code>change.reject</code> on resource type <code>gitlab_pipeline</code>.</p>
+<pre><code class="language-bash"># Mark pipeline approved
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/123/approve \
   -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;approved&quot;: true,
-    &quot;comment&quot;: &quot;Approved for production deployment&quot;
-  }'
+  -d '{&quot;approved&quot;: true, &quot;comment&quot;: &quot;Reviewed&quot;}'
 
-# Reject pipeline
+# Mark pipeline rejected
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/123/approve \
   -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;approved&quot;: false,
-    &quot;comment&quot;: &quot;Failed security scan - vulnerabilities detected&quot;
-  }'
+  -d '{&quot;approved&quot;: false, &quot;comment&quot;: &quot;Failed security scan&quot;}'
 </code></pre>
+<p>To change a project's settings later: <code>PUT /api/plugins/gitlab_cicd/projects/{id}</code>
+with <code>require_approval</code> as a query parameter and <code>auto_approve_patterns</code> as a JSON
+array body. Existing pipelines keep the status they were given.</p>
 <h3 id="5-pipeline-monitoring">5. Pipeline Monitoring</h3>
-<p>View pipeline status and history:</p>
-<pre><code class="language-bash"># List all pipelines
+<pre><code class="language-bash"># List pipelines (newest first, default limit 50)
 curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines
 
-# Filter by status
-curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines?status=running
+# Filters: project_id (Diffplane project id), status, approval_status, limit
+curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?status=running&quot;
+curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?approval_status=pending&quot;
 
-# Filter by approval status
-curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines?approval_status=pending
+# Only pipelines the release sync follows (release branches and branches of open release MRs)
+curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?tracked=true&quot;
 
 # Get pipeline details
 curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines/123
@@ -373,146 +366,158 @@ curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines/123
 curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines/123/jobs
 </code></pre>
 <h3 id="6-manual-sync">6. Manual Sync</h3>
-<p>Sync pipelines from GitLab on-demand:</p>
-<pre><code class="language-bash"># Sync recent pipelines for a project
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects/1/sync?limit=20
+<p>Fetch recent pipelines from GitLab (editor). New pipelines are inserted with an approval
+status as above; known ones get their status refreshed.</p>
+<pre><code class="language-bash"># Sync recent pipelines for a project (default limit 10)
+curl -X POST &quot;http://localhost:8080/api/plugins/gitlab_cicd/projects/1/sync?limit=20&quot;
 
 # Sync specific branch
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects/1/sync?ref=main&amp;limit=10
+curl -X POST &quot;http://localhost:8080/api/plugins/gitlab_cicd/projects/1/sync?ref=main&amp;limit=10&quot;
+
+# Run the release sync now (409 while one is running); GET shows the last result
+curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/release-sync
 </code></pre>
 <h3 id="7-pipeline-refresh">7. Pipeline Refresh</h3>
-<p>Update pipeline status from GitLab:</p>
-<pre><code class="language-bash"># Refresh single pipeline
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/123/refresh
+<p>Re-read one pipeline and its jobs from GitLab:</p>
+<pre><code class="language-bash">curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/123/refresh
 </code></pre>
 <h2 id="api-reference">API Reference</h2>
-<h3 id="connections">Connections</h3>
+<p>All paths are under <code>/api/plugins/gitlab_cicd</code>.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Endpoint</th>
 <th>Method</th>
+<th>Role</th>
 <th>Description</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/connections</code></td>
+<td><code>/connections</code></td>
 <td>GET</td>
-<td>List all connections</td>
+<td>viewer</td>
+<td>List connections</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/connections</code></td>
+<td><code>/connections</code></td>
 <td>POST</td>
+<td>admin</td>
 <td>Create connection</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/connections/{id}</code></td>
+<td><code>/connections/{id}</code></td>
 <td>GET</td>
+<td>viewer</td>
 <td>Get connection</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/connections/{id}</code></td>
+<td><code>/connections/{id}</code></td>
 <td>DELETE</td>
+<td>admin</td>
 <td>Delete connection</td>
 </tr>
-</tbody>
-</table></div>
-<h3 id="projects">Projects</h3>
-<div class="table-wrap"><table>
-<thead>
 <tr>
-<th>Endpoint</th>
-<th>Method</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>/api/plugins/gitlab_cicd/projects</code></td>
+<td><code>/projects</code></td>
 <td>GET</td>
+<td>viewer</td>
 <td>List monitored projects</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/projects</code></td>
+<td><code>/projects</code></td>
 <td>POST</td>
+<td>editor</td>
 <td>Add project</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/projects/{id}</code></td>
+<td><code>/projects/{id}</code></td>
 <td>GET</td>
+<td>viewer</td>
 <td>Get project</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/projects/{id}</code></td>
+<td><code>/projects/{id}</code></td>
 <td>PUT</td>
-<td>Update project config</td>
+<td>editor</td>
+<td>Update <code>require_approval</code> / <code>auto_approve_patterns</code></td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/projects/{id}/sync</code></td>
+<td><code>/projects/{id}</code></td>
+<td>DELETE</td>
+<td>admin</td>
+<td>Stop monitoring (its pipelines, jobs and MRs are deleted; release Changes stay)</td>
+</tr>
+<tr>
+<td><code>/projects/{id}/release-settings</code></td>
+<td>PUT</td>
+<td>admin</td>
+<td>Release targets and <code>gitlab_approval_targets</code></td>
+</tr>
+<tr>
+<td><code>/projects/{id}/sync</code></td>
 <td>POST</td>
+<td>editor</td>
 <td>Sync pipelines</td>
 </tr>
-</tbody>
-</table></div>
-<h3 id="pipelines">Pipelines</h3>
-<div class="table-wrap"><table>
-<thead>
 <tr>
-<th>Endpoint</th>
-<th>Method</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>/api/plugins/gitlab_cicd/pipelines</code></td>
+<td><code>/pipelines</code></td>
 <td>GET</td>
+<td>viewer</td>
 <td>List pipelines</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/pipelines/{id}</code></td>
+<td><code>/pipelines/{id}</code></td>
 <td>GET</td>
+<td>viewer</td>
 <td>Get pipeline</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/pipelines/{id}/jobs</code></td>
+<td><code>/pipelines/{id}/jobs</code></td>
 <td>GET</td>
+<td>viewer</td>
 <td>Get pipeline jobs</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/pipelines/{id}/refresh</code></td>
+<td><code>/pipelines/{id}/refresh</code></td>
 <td>POST</td>
-<td>Refresh pipeline</td>
+<td>viewer</td>
+<td>Refresh pipeline from GitLab</td>
 </tr>
 <tr>
-<td><code>/api/plugins/gitlab_cicd/pipelines/{id}/approve</code></td>
+<td><code>/pipelines/{id}/approve</code></td>
 <td>POST</td>
-<td>Approve/reject pipeline</td>
+<td>editor</td>
+<td>Set a pending pipeline's approval status</td>
 </tr>
-</tbody>
-</table></div>
-<h3 id="webhooks">Webhooks</h3>
-<div class="table-wrap"><table>
-<thead>
 <tr>
-<th>Endpoint</th>
-<th>Method</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>/api/plugins/gitlab_cicd/webhook</code></td>
+<td><code>/release-sync</code></td>
 <td>POST</td>
+<td>editor</td>
+<td>Run the release sync now</td>
+</tr>
+<tr>
+<td><code>/release-sync</code></td>
+<td>GET</td>
+<td>viewer</td>
+<td>Last release sync result</td>
+</tr>
+<tr>
+<td><code>/merge-requests</code></td>
+<td>GET</td>
+<td>viewer</td>
+<td>Release MRs (<code>project_id</code>, <code>state</code>, default <code>opened</code>; <code>all</code> for every state)</td>
+</tr>
+<tr>
+<td><code>/webhook</code></td>
+<td>POST</td>
+<td>token</td>
 <td>Receive GitLab webhooks</td>
 </tr>
 </tbody>
 </table></div>
 <h2 id="configuration">Configuration</h2>
 <h3 id="environment-variables">Environment Variables</h3>
-<p>Connections are configured through the API. Two optional variables control TLS
-for calls to the GitLab API:</p>
+<p>Connections are configured through the API. Optional variables:</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -532,30 +537,44 @@ for calls to the GitLab API:</p>
 <td>unset</td>
 <td>CA file to verify GitLab's certificate against (private CA)</td>
 </tr>
+<tr>
+<td><code>GITLAB_WEBHOOK_SECRET</code></td>
+<td>unset</td>
+<td>Webhook token accepted in addition to the connection's <code>webhook_secret</code></td>
+</tr>
+<tr>
+<td><code>GITLAB_RELEASE_SYNC_INTERVAL_SECONDS</code></td>
+<td><code>300</code></td>
+<td>Release sync poll interval; <code>0</code> turns the poller off</td>
+</tr>
+<tr>
+<td><code>GITLAB_RELEASE_WATCH_SECONDS</code></td>
+<td><code>30</code></td>
+<td>Release branch/MR watch interval; <code>0</code> turns it off</td>
+</tr>
+<tr>
+<td><code>ENCRYPTION_KEY</code></td>
+<td>unset</td>
+<td>Encrypts access tokens and webhook secrets at rest; without it they are stored in plaintext</td>
+</tr>
 </tbody>
 </table></div>
-<p>Certificate verification used to be disabled for every GitLab call, which let anyone
-on the network path impersonate GitLab and read the access token. It is now on by
-default; a self-hosted GitLab with a private CA needs <code>GITLAB_CA_BUNDLE</code>.</p>
 <h3 id="database-tables">Database Tables</h3>
-<p>The plugin creates 4 tables:</p>
 <ol>
 <li><strong>gitlab_connections</strong> - GitLab server connections</li>
 <li><strong>gitlab_projects</strong> - Monitored projects</li>
 <li><strong>gitlab_pipelines</strong> - Pipeline executions</li>
 <li><strong>gitlab_jobs</strong> - Individual jobs within pipelines</li>
+<li><strong>gitlab_merge_requests</strong> - Merge requests into or out of release branches</li>
 </ol>
 <h3 id="gitlab-token-permissions">GitLab Token Permissions</h3>
-<p>Required GitLab access token scopes:</p>
-<ul>
-<li><code>api</code> - Full API access</li>
-<li><code>read_api</code> - Read-only API access (minimum)</li>
-<li><code>read_repository</code> - Read repository</li>
-</ul>
+<p>Diffplane only reads from GitLab (every call it makes is a GET), so a token with the
+<code>read_api</code> scope is enough. Resolving commit emails and reading a GitLab user's email
+for MR approvals see more with an admin token (see above).</p>
 <p><strong>Creating a Token:</strong></p>
 <ol>
-<li>Go to <strong>User Settings → Access Tokens</strong></li>
-<li>Create token with <code>api</code> scope</li>
+<li>Go to <strong>User Settings → Access Tokens</strong> (or a project/group access token)</li>
+<li>Create token with <code>read_api</code> scope</li>
 <li>Copy token (shown only once)</li>
 <li>Use in Diffplane connection</li>
 </ol>
@@ -575,9 +594,7 @@ PROJECT=$(curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects \
   -H &quot;Content-Type: application/json&quot; \
   -d &quot;{
     \&quot;connection_id\&quot;: $CONNECTION,
-    \&quot;project_id\&quot;: 12345,
-    \&quot;project_name\&quot;: \&quot;my-infrastructure\&quot;,
-    \&quot;project_path\&quot;: \&quot;myorg/my-infrastructure\&quot;,
+    \&quot;project\&quot;: \&quot;myorg/my-infrastructure\&quot;,
     \&quot;require_approval\&quot;: false
   }&quot; | jq -r '.id')
 
@@ -587,29 +604,8 @@ curl -X POST &quot;http://localhost:8080/api/plugins/gitlab_cicd/projects/$PROJE
 # 4. List pipelines
 curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?project_id=$PROJECT&quot;
 </code></pre>
-<h3 id="example-2-approval-gate-for-production">Example 2: Approval Gate for Production</h3>
-<pre><code class="language-bash"># Configure production project with approval gate
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects \
-  -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;connection_id&quot;: 1,
-    &quot;project_id&quot;: 67890,
-    &quot;project_name&quot;: &quot;production-app&quot;,
-    &quot;project_path&quot;: &quot;myorg/production-app&quot;,
-    &quot;require_approval&quot;: true,
-    &quot;auto_approve_patterns&quot;: [&quot;develop&quot;, &quot;staging&quot;]
-  }'
-
-# Later: Approve a production pipeline
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/456/approve \
-  -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;approved&quot;: true,
-    &quot;comment&quot;: &quot;JIRA-1234 approved, change window confirmed&quot;
-  }'
-</code></pre>
-<h3 id="example-3-monitor-approval-queue">Example 3: Monitor Approval Queue</h3>
-<pre><code class="language-bash"># Get all pipelines waiting for approval
+<h3 id="example-2-pending-pipelines">Example 2: Pending Pipelines</h3>
+<pre><code class="language-bash"># Pipelines whose approval status is pending
 curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?approval_status=pending&quot;
 
 # Response
@@ -623,38 +619,18 @@ curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?approval_stat
     &quot;sha&quot;: &quot;abc123...&quot;,
     &quot;approval_required&quot;: true,
     &quot;approval_status&quot;: &quot;pending&quot;,
+    &quot;approved_by&quot;: null,
+    &quot;approved_at&quot;: null,
+    &quot;approval_comment&quot;: null,
     &quot;created_at&quot;: &quot;2026-05-27T10:30:00Z&quot;
   }
 ]
 </code></pre>
-<h2 id="integration-with-diffplane">Integration with Diffplane</h2>
-<h3 id="linking-pipelines-to-changes">Linking Pipelines to Changes</h3>
-<pre><code class="language-python"># In your deployment flow:
-# 1. GitLab pipeline completes
-# 2. Webhook notifies Diffplane
-# 3. Create change record linked to pipeline
-
-{
-  &quot;change_type&quot;: &quot;deployment&quot;,
-  &quot;risk_level&quot;: &quot;medium&quot;,
-  &quot;metadata&quot;: {
-    &quot;gitlab_pipeline_id&quot;: 123,
-    &quot;pipeline_status&quot;: &quot;success&quot;,
-    &quot;ref&quot;: &quot;main&quot;,
-    &quot;sha&quot;: &quot;abc123...&quot;
-  }
-}
-</code></pre>
-<h3 id="audit-trail">Audit Trail</h3>
-<p>All approvals are logged:</p>
-<pre><code class="language-json">{
-  &quot;pipeline_id&quot;: 123,
-  &quot;approval_status&quot;: &quot;approved&quot;,
-  &quot;approved_by&quot;: &quot;alice&quot;,
-  &quot;approved_at&quot;: &quot;2026-05-27T14:30:00Z&quot;,
-  &quot;approval_comment&quot;: &quot;Approved for production deployment&quot;
-}
-</code></pre>
+<h2 id="deploying-from-gitlab-ci">Deploying from GitLab CI</h2>
+<p>A GitLab job that should deploy asks Diffplane to do it: <code>POST /api/ci/gitlab/deployments</code>
+with the job's ID token (<code>api/ci_deploy.py</code>). Diffplane deploys only a Change approved
+for that commit, with its own executor. See
+<a href="example-gitlab-ci-datacenters.html">examples/gitlab-ci-datacenters</a>.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <h3 id="webhooks-not-received">Webhooks Not Received</h3>
 <ol>
@@ -663,16 +639,14 @@ curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?approval_stat
 <ul>
 <li>Verify URL is correct and accessible</li>
 <li>Check SSL/TLS settings</li>
-<li>Test webhook delivery in GitLab UI</li>
+<li>Test webhook delivery in GitLab UI (a 401 means the token did not match, or no
+secret is configured; a 409 means the replay check refused it)</li>
 </ul>
 </li>
 <li>
 <p><strong>Check Diffplane logs</strong></p>
-<pre><code class="language-bash">docker logs diffplane-app | grep gitlab_cicd
+<pre><code class="language-bash">docker compose logs app | grep -i gitlab
 </code></pre>
-</li>
-<li>
-<p><strong>Verify webhook secret</strong> (if configured)</p>
 </li>
 </ol>
 <h3 id="api-connection-issues">API Connection Issues</h3>
@@ -684,36 +658,23 @@ curl http://localhost:8080/api/plugins/gitlab_cicd/connections/1
 </code></pre>
 <h3 id="missing-pipelines">Missing Pipelines</h3>
 <pre><code class="language-bash"># Manual sync to pull recent pipelines
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects/1/sync?limit=50
+curl -X POST &quot;http://localhost:8080/api/plugins/gitlab_cicd/projects/1/sync?limit=50&quot;
 </code></pre>
 <h2 id="security-considerations">Security Considerations</h2>
 <ol>
-<li><strong>Token Storage</strong>: Access tokens stored in database (should be encrypted in production)</li>
-<li><strong>Webhook Secrets</strong>: Implemented. The <code>X-Gitlab-Token</code> header is compared against the
-connection's <code>webhook_secret</code>, falling back to <code>GITLAB_WEBHOOK_SECRET</code>, using a
-constant-time comparison. Requests with no token are rejected with 401 unless
-<code>WEBHOOK_REQUIRE_SIGNATURE=false</code>.</li>
-<li><strong>RBAC</strong>: Use Diffplane roles:
-<ul>
-<li><code>viewer</code> - View pipelines</li>
-<li><code>editor</code> - Approve pipelines, sync projects</li>
-<li><code>admin</code> - Manage connections</li>
-</ul>
-</li>
-<li><strong>Network Security</strong>: Use HTTPS for webhooks</li>
-<li><strong>Token Rotation</strong>: Regularly rotate GitLab access tokens</li>
+<li><strong>Token Storage</strong>: Access tokens and webhook secrets are encrypted at rest when
+<code>ENCRYPTION_KEY</code> is set, and stored in plaintext otherwise.</li>
+<li><strong>Webhook Secrets</strong>: The <code>X-Gitlab-Token</code> header is compared, in constant time,
+against the <code>webhook_secret</code> of the connections monitoring the payload's project and
+against <code>GITLAB_WEBHOOK_SECRET</code>; any match is accepted. A missing or wrong token is
+rejected with 401. When no secret is configured at all, every request is rejected
+with 401 unless <code>WEBHOOK_REQUIRE_SIGNATURE=false</code>, which accepts unverified webhooks.</li>
+<li><strong>Replay check</strong>: a payload identical to one received in the last 24 hours, and an
+event whose timestamp is more than 24 hours old or more than 5 minutes in the
+future, is refused with 409.</li>
+<li><strong>RBAC</strong>: see the API reference for the role each endpoint needs.</li>
+<li><strong>Network Security</strong>: Use HTTPS for webhooks.</li>
 </ol>
-<h2 id="future-enhancements">Future Enhancements</h2>
-<ul class="contains-task-list">
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> GitLab merge request integration</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Pipeline variable injection</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Deployment environment tracking</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Cost tracking per pipeline</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> SLA monitoring</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Multi-project dashboards</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> GitLab Runner integration</li>
-<li class="task-list-item"><input class="task-list-item-checkbox" disabled="disabled" type="checkbox"> Artifact management</li>
-</ul>
 <h2 id="see-also">See Also</h2>
 <ul>
 <li><a href="https://docs.gitlab.com/ee/ci/">GitLab CI/CD Documentation</a></li>

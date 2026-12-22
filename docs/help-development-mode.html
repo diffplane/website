@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -118,6 +118,7 @@
 </tr>
 </tbody>
 </table></div>
+<p>The retired spelling <code>prod</code> is refused at start rather than read as development mode.</p>
 <h2 id="how-to-tell-which-mode-you-are-in">How to tell which mode you are in</h2>
 <p>In development mode, every page shows an orange bar across the top:</p>
 <blockquote>
@@ -126,7 +127,7 @@
 <p>Click it for a page listing exactly what is switched off. In production there is no
 bar. Scripts can ask <code>GET /api/health</code>, which returns
 <code>{&quot;status&quot;: &quot;ok&quot;, &quot;environment&quot;: &quot;...&quot;}</code>; the value is <code>production</code> in
-production.</p>
+production, otherwise the lower-cased <code>DIFFPLANE_ENV</code> value or <code>development</code>.</p>
 <h2 id="what-is-switched-off-in-development-mode">What is switched off in development mode</h2>
 <ul>
 <li><strong>Approval signatures.</strong> Unsigned approval decisions count, including rows inserted
@@ -139,9 +140,11 @@ log is verified.</li>
 secrets, demo passwords, no audit chain key and no signing key, logging a warning
 for each instead of refusing.</li>
 </ul>
+<p><code>REQUIRE_GOVERNANCE_SIGNATURES=true</code> turns the signature checks back on in development
+mode, to test the production behaviour.</p>
 <p>Still on in both modes: sign-in and roles, four-eyes (authors cannot approve their
-own change), the required number of approvers, OPA policies, approvals bound to the
-reviewed commit, the append-only approval and audit tables, and signing whenever a
+own change), the required number of approvers, OPA policies, approvals counted only
+for the reviewed commit, the append-only approval and audit tables, and signing whenever a
 key is configured.</p>
 <blockquote>
 <p><strong>Never use development mode with production data.</strong> Approvals and deployments
@@ -149,8 +152,8 @@ recorded in development mode are not proof that the right people approved what r
 </blockquote>
 <h2 id="running-in-production">Running in production</h2>
 <ol>
-<li>Set <code>DIFFPLANE_ENV=PRODUCTION</code>. The Helm chart does this by default; the
-<code>docker-compose</code> files set <code>DEV</code>.</li>
+<li>Set <code>DIFFPLANE_ENV=PRODUCTION</code>. The Helm chart does this by default;
+<code>docker-compose.yml</code> sets <code>DEV</code>.</li>
 <li>Replace every development secret and demo password, and configure a governance
 signing key (<a href="help-install-helm.html">Installing with Helm</a> shows how).</li>
 <li>Start Diffplane. If anything is still insecure, it refuses to start and lists each
@@ -161,7 +164,7 @@ you switch to <code>PRODUCTION</code>: re-approve any change that is waiting to 
 <h2 id="the-production-lock">The production lock</h2>
 <p>Once a database has run with <code>PRODUCTION</code>, Diffplane refuses to start against it in
 development mode:</p>
-<pre><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=dev.
+<pre><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=dev. ...
 </code></pre>
 <p>This is deliberate. Without it, someone could restart production without <code>PRODUCTION</code> for
 a minute, slip an unsigned deployment through, and switch back; or an upgrade that

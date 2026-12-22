@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ArgoCD Integration Setup Guide: Diffplane docs</title>
-  <meta name="description" content="Diffplane integrates with ArgoCD to provide GitOps-based deployment capabilities alongside Ansible/Receptor for infrastructure automation.">
+  <meta name="description" content="The argocd plugin (plugins/argocd/plugin.py) talks to the Argo CD API: it lists and inspects applications, previews syncs, creates and deletes applications, and registers repositor">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item active" aria-current="page" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -99,22 +99,18 @@
   <p class="crumbs"><a href="../docs/">Docs</a> / ArgoCD Integration Setup Guide</p>
 <h1 id="argocd-integration-setup-guide">ArgoCD Integration Setup Guide</h1>
 <h2 id="overview">Overview</h2>
-<p>Diffplane integrates with ArgoCD to provide GitOps-based deployment capabilities alongside Ansible/Receptor for infrastructure automation.</p>
-<h2 id="current-status">Current Status</h2>
-<p>✅ <strong>Completed:</strong></p>
-<ul>
-<li>ArgoCD client, implemented inside the plugin (<code>plugins/argocd/plugin.py</code>)</li>
-<li>API endpoints for ArgoCD operations</li>
-<li>Docker Compose configuration for ArgoCD services</li>
-<li>Ansible test playbooks and roles</li>
-<li>Integration documentation</li>
-</ul>
-<p>⚠️ <strong>Note:</strong> ArgoCD requires a Kubernetes cluster to function. For full integration testing, you'll need:</p>
-<ol>
-<li>A Kubernetes cluster (local or remote)</li>
-<li>ArgoCD installed and configured</li>
-<li>Kubernetes credentials configured</li>
-</ol>
+<p>The <code>argocd</code> plugin (<code>plugins/argocd/plugin.py</code>) talks to the Argo CD API: it lists
+and inspects applications, previews syncs, creates and deletes applications, and
+registers repositories. A repository whose deploy executor is <code>argocd</code> is deployed
+through an approved Change: Diffplane asks Argo CD to sync the application to the
+approved commit and follows it until it is synced and healthy
+(<code>services/executors.py</code>, <code>run_argocd</code>).</p>
+<p>The <code>argocd-server</code> service in <code>docker-compose.yml</code> is a mock
+(<code>examples/argocd/argocd_mock_server.py</code>): it answers login, health, and listing,
+reading, creating and syncing applications, and accepts any password. It has no UI and
+no cluster. The real Argo CD containers in the compose file are behind the
+<code>argocd-real</code> profile and are not a working installation. For a real test you need a
+Kubernetes cluster with Argo CD installed.</p>
 <h2 id="quick-setup-options">Quick Setup Options</h2>
 <h3 id="option-1-full-setup-with-kind-kubernetes-in-docker">Option 1: Full Setup with Kind (Kubernetes in Docker)</h3>
 <ol>
@@ -138,7 +134,7 @@ kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/st
 </li>
 <li>
 <p><strong>Expose ArgoCD server:</strong></p>
-<pre><code class="language-bash">kubectl port-forward svc/argocd-server -n argocd 8081:443
+<pre><code class="language-bash">kubectl port-forward --address 0.0.0.0 svc/argocd-server -n argocd 8443:443
 </code></pre>
 </li>
 <li>
@@ -147,15 +143,19 @@ kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/st
 </code></pre>
 </li>
 <li>
-<p><strong>Update docker-compose.yml environment:</strong></p>
+<p><strong>Point Diffplane at it</strong> (docker-compose.yml, <code>app</code> service). The port-forward
+serves Argo CD's self-signed certificate over HTTPS, so verification must be off
+for this local test (or give the CA with <code>ARGOCD_CA_BUNDLE</code>). On Linux,
+<code>host.docker.internal</code> also needs <code>extra_hosts: [&quot;host.docker.internal:host-gateway&quot;]</code>.</p>
 <pre><code class="language-yaml">app:
   environment:
-    ARGOCD_SERVER: http://host.docker.internal:8081
+    ARGOCD_SERVER: https://host.docker.internal:8443
     ARGOCD_ADMIN_PASSWORD: &lt;password-from-step-5&gt;
+    ARGOCD_VERIFY_TLS: &quot;false&quot;
 </code></pre>
 </li>
 </ol>
-<h3 id="option-2-remote-argocd-recommended-for-production">Option 2: Remote ArgoCD (Recommended for Production)</h3>
+<h3 id="option-2-remote-argocd">Option 2: Remote ArgoCD</h3>
 <p>If you have an existing ArgoCD installation:</p>
 <ol>
 <li>
@@ -171,37 +171,23 @@ kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/st
 </li>
 <li>
 <p><strong>Restart Diffplane:</strong></p>
-<pre><code class="language-bash">docker compose restart app
+<pre><code class="language-bash">docker compose up -d app
 </code></pre>
 </li>
 </ol>
-<h3 id="option-3-developmenttesting-without-kubernetes">Option 3: Development/Testing Without Kubernetes</h3>
-<p>For testing the Ansible/Receptor integration without ArgoCD:</p>
-<ol>
-<li>
-<p><strong>Comment out ArgoCD in docker-compose.yml:</strong></p>
-<pre><code class="language-yaml"># argocd-server:
-#   ...
-# argocd-repo-server:
-#   ...
-# argocd-application-controller:
-#   ...
-</code></pre>
-</li>
-<li>
-<p><strong>Test with Ansible only:</strong></p>
-<pre><code class="language-bash"># The app will start with: &quot;ArgoCD client initialization failed&quot;
-# But Ansible/Receptor integration will work fine
-docker compose up -d
-</code></pre>
-</li>
-</ol>
+<h3 id="option-3-without-kubernetes">Option 3: Without Kubernetes</h3>
+<p><code>docker compose up -d</code> starts the mock <code>argocd-server</code> with
+<code>ARGOCD_SERVER=http://argocd-server:8080</code> and <code>ARGOCD_ADMIN_PASSWORD=admin123</code> (the
+mock's password; never use it for a real server). That is enough to exercise the
+plugin's routes. To run without any Argo CD, leave <code>ARGOCD_ADMIN_PASSWORD</code> empty: the
+plugin then reports <code>unconfigured</code> and its routes answer <code>503</code>; the rest of Diffplane
+is unaffected.</p>
 <h2 id="testing-the-integration">Testing the Integration</h2>
 <h3 id="1-test-argocd-connection">1. Test ArgoCD Connection</h3>
 <pre><code class="language-bash">curl http://localhost:8080/api/plugins/argocd/health \
   -H &quot;Cookie: diffplane_auth=&lt;your-cookie&gt;&quot;
 </code></pre>
-<p>Expected response:</p>
+<p>Expected response (Argo CD's <code>/healthz</code> answered 200):</p>
 <pre><code class="language-json">{
   &quot;healthy&quot;: true,
   &quot;status_code&quot;: 200
@@ -211,9 +197,8 @@ docker compose up -d
 <pre><code class="language-bash">curl http://localhost:8080/api/plugins/argocd/applications \
   -H &quot;Cookie: diffplane_auth=&lt;your-cookie&gt;&quot;
 </code></pre>
-<h3 id="3-test-ansible-integration">3. Test Ansible Integration</h3>
-<pre><code class="language-bash"># Use the example playbook
-ansible-playbook -i examples/ansible/inventory/hosts \
+<h3 id="3-test-the-ansible-example-playbook">3. Test the Ansible Example Playbook</h3>
+<pre><code class="language-bash">ansible-playbook -i examples/ansible/inventory/hosts \
   examples/ansible/deploy-change.yml \
   -e &quot;change_id=TEST-001&quot; \
   -e &quot;deployment_id=DEP-001&quot; \
@@ -221,7 +206,7 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 </code></pre>
 <h2 id="architecture">Architecture</h2>
 <pre><code>┌─────────────────┐
-│ Diffplane │
+│    Diffplane    │
 │   (FastAPI)     │
 └────────┬────────┘
          │
@@ -262,7 +247,7 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <tr>
 <td><code>ARGOCD_ADMIN_PASSWORD</code></td>
 <td><em>(none)</em></td>
-<td>Required. There is no built-in default any more (it used to fall back to <code>admin123</code>); without it the plugin reports <code>unconfigured</code> and its routes answer <code>503</code></td>
+<td>Required. Without it the plugin reports <code>unconfigured</code> and its routes answer <code>503</code></td>
 </tr>
 <tr>
 <td><code>ARGOCD_USERNAME</code></td>
@@ -272,7 +257,7 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <tr>
 <td><code>ARGOCD_VERIFY_TLS</code></td>
 <td><code>true</code></td>
-<td>Verify the server's TLS certificate. Verification used to be off by default</td>
+<td>Verify the server's TLS certificate</td>
 </tr>
 <tr>
 <td><code>ARGOCD_INSECURE</code></td>
@@ -311,7 +296,7 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <tr>
 <td><code>/api/plugins/argocd/applications</code></td>
 <td>GET</td>
-<td>List applications</td>
+<td>List applications (<code>project</code> filter)</td>
 <td>viewer</td>
 </tr>
 <tr>
@@ -323,7 +308,13 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <tr>
 <td><code>/api/plugins/argocd/applications/{name}/status</code></td>
 <td>GET</td>
-<td>Get sync status</td>
+<td>Get sync and health status</td>
+<td>viewer</td>
+</tr>
+<tr>
+<td><code>/api/plugins/argocd/applications/{name}/history</code></td>
+<td>GET</td>
+<td>Get deployment history</td>
 <td>viewer</td>
 </tr>
 <tr>
@@ -335,13 +326,13 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <tr>
 <td><code>/api/plugins/argocd/applications</code></td>
 <td>POST</td>
-<td>Create application</td>
+<td>Create application (query parameters)</td>
 <td>admin</td>
 </tr>
 <tr>
 <td><code>/api/plugins/argocd/applications/{name}</code></td>
 <td>DELETE</td>
-<td>Delete application</td>
+<td>Delete application (<code>cascade</code>, default true)</td>
 <td>admin</td>
 </tr>
 <tr>
@@ -353,7 +344,7 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <tr>
 <td><code>/api/plugins/argocd/repositories</code></td>
 <td>POST</td>
-<td>Register repository</td>
+<td>Register repository (JSON body)</td>
 <td>admin</td>
 </tr>
 </tbody>
@@ -362,76 +353,48 @@ ansible-playbook -i examples/ansible/inventory/hosts \
 <p>A real (non-dry-run) sync deploys, so it must go through an approved change:
 <code>POST /api/changes/{id}/deploy</code> with a repository whose deploy executor is <code>argocd</code>.
 <code>POST /api/plugins/argocd/applications/{name}/sync</code> therefore only accepts
-<code>dry_run=true</code>; any other call is refused with <code>403</code> and recorded in the audit log.
-Previously any editor could sync directly, bypassing the two-approver rule.</p>
+<code>dry_run=true</code>; any other call is refused with <code>403</code> and recorded in the audit log.</p>
 <p>For emergencies, <code>ARGOCD_ALLOW_DIRECT_SYNC=true</code> lets an <strong>admin</strong> sync directly. Each
 such sync is audited as a break-glass action (<code>details.break_glass: true</code>).</p>
 <p>Sync (allowed or refused), application create/delete and repository registration
 are all written to the audit log. Repository credentials are never logged.</p>
 <h2 id="next-steps">Next Steps</h2>
 <ol>
-<li>
-<p><strong>Choose your deployment method:</strong></p>
+<li><strong>Set up your environment:</strong>
 <ul>
-<li>Ansible via Receptor for config management</li>
-<li>ArgoCD for Kubernetes GitOps</li>
-<li>Both for hybrid infrastructure</li>
+<li>Register Receptor nodes (<code>/api/plugins/ansible_receptor/nodes</code>) for Ansible</li>
+<li>Configure ArgoCD access for Kubernetes</li>
 </ul>
 </li>
-<li>
-<p><strong>Set up your environment:</strong></p>
-<ul>
-<li>Configure Receptor nodes (already implemented)</li>
-<li>Configure ArgoCD access (if using K8s)</li>
-</ul>
-</li>
-<li>
-<p><strong>Test the deployment workflow:</strong></p>
-<ul>
-<li>Ingest infrastructure changes</li>
-<li>Approve changes</li>
-<li>Deploy via Ansible or ArgoCD</li>
-<li>Monitor logs in Diffplane UI</li>
-</ul>
-</li>
-<li>
-<p><strong>Add actual inventory:</strong></p>
-<ul>
-<li>Register Receptor nodes in <code>/api/receptor/nodes</code></li>
-<li>Configure ArgoCD applications</li>
-<li>Set up your git repositories</li>
-</ul>
-</li>
+<li><strong>Configure deploy settings</strong> for each repository (executor <code>ansible</code>, <code>terraform</code>,
+<code>task</code> or <code>argocd</code>; <code>PUT /api/deploy-configs</code>).</li>
+<li><strong>Deploy:</strong> approve a change, then deploy it; logs appear on the change in the
+Diffplane UI.</li>
 </ol>
 <h2 id="troubleshooting">Troubleshooting</h2>
-<h3 id="argocd-not-starting">ArgoCD Not Starting</h3>
-<p><strong>Error:</strong> <code>no configuration has been provided, try setting KUBERNETES_MASTER</code></p>
-<p><strong>Solution:</strong> ArgoCD needs a Kubernetes cluster. Use Option 1 or 2 above, or disable ArgoCD for Ansible-only testing (Option 3).</p>
+<h3 id="plugin-reports-unconfigured">Plugin reports <code>unconfigured</code></h3>
+<p><code>ARGOCD_ADMIN_PASSWORD</code> is not set (<code>ArgoCD plugin unconfigured</code> in the log); routes
+answer <code>503</code>.</p>
 <h3 id="cannot-connect-to-argocd">Cannot Connect to ArgoCD</h3>
-<p><strong>Error:</strong> <code>ArgoCD client initialization failed</code></p>
-<p><strong>Solution:</strong></p>
 <ol>
-<li>Check ARGOCD_SERVER environment variable (a bare <code>host:port</code> now means <code>https://</code>)</li>
-<li>Check ARGOCD_ADMIN_PASSWORD is set (the plugin reports <code>unconfigured</code> otherwise)</li>
-<li>Verify ArgoCD is accessible: <code>curl http://argocd-server:8080/healthz</code></li>
-<li>For certificate errors, set <code>ARGOCD_CA_BUNDLE</code>; <code>ARGOCD_VERIFY_TLS=false</code> only for local testing</li>
-<li>Check firewall/network settings</li>
+<li>Check <code>ARGOCD_SERVER</code> (a bare <code>host:port</code> means <code>https://</code>)</li>
+<li>Verify ArgoCD is reachable from the app container: <code>curl &lt;ARGOCD_SERVER&gt;/healthz</code></li>
+<li>For certificate errors, set <code>ARGOCD_CA_BUNDLE</code>; <code>ARGOCD_VERIFY_TLS=false</code> only for
+local testing</li>
+<li>Login failures appear as <code>ArgoCD authentication failed: &lt;status&gt;</code> in the log</li>
 </ol>
 <h3 id="receptor-connection-failed">Receptor Connection Failed</h3>
-<p><strong>Error:</strong> <code>Error submitting to Receptor</code></p>
-<p><strong>Solution:</strong></p>
 <ol>
 <li>Install Receptor on target nodes</li>
 <li>Configure Receptor mesh network</li>
-<li>Update RECEPTOR_ADDRESS environment variable</li>
+<li>Check the <code>RECEPTOR_ADDRESS</code> environment variable (default <code>localhost:8888</code>; the
+compose file uses <code>/tmp/receptor.sock</code>)</li>
 <li>Test with: <code>receptorctl --socket /path/to/receptor.sock work list</code></li>
 </ol>
 <h2 id="support">Support</h2>
-<p>For issues or questions:</p>
 <ol>
 <li>Check logs: <code>docker compose logs app</code></li>
-<li>Review documentation in <code>examples/</code> directory</li>
-<li>Test API endpoints with curl commands above</li>
+<li>Test API endpoints with the curl commands above</li>
 </ol>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/argocd_setup_guide.md">docs/argocd_setup_guide.md</a></p>

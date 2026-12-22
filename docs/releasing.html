@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -114,7 +114,7 @@
 </tr>
 <tr>
 <td>The Trivy scanner sidecar</td>
-<td><code>ghcr.io/diffplane/trivy-scanner:X.Y.Z</code>, <code>:X.Y</code>, <code>:latest</code></td>
+<td><code>ghcr.io/diffplane/trivy-scanner:X.Y.Z</code>, <code>:X.Y</code>, <code>:latest</code> (amd64, arm64)</td>
 </tr>
 <tr>
 <td>The Receptor controller / node</td>
@@ -131,7 +131,8 @@
 </tbody>
 </table></div>
 <p>Every image has a build provenance attestation, and the app reports <code>X.Y.Z</code> as its
-version (<code>GET /api/apis</code>, the OpenAPI documents). A pre-release tag such as
+version (<code>DIFFPLANE_VERSION</code>, shown by <code>GET /api/apis</code> and the core API's OpenAPI
+document; plugins report their own versions). A pre-release tag such as
 <code>v1.2.0-rc.1</code> publishes only <code>:1.2.0-rc.1</code>: not <code>:1.2</code>, not <code>:latest</code>, and the GitHub
 release is marked as a pre-release. Its version is set like any other: <code>version</code> and
 <code>appVersion</code> <code>1.2.0-rc.1</code>, and a <code>## 1.2.0-rc.1</code> section in <code>CHANGELOG.md</code>.</p>
@@ -141,8 +142,10 @@ release is marked as a pre-release. Its version is set like any other: <code>ver
 <li><strong>CI</strong>, the whole pipeline every pull request runs: unit tests with Postgres, docs,
 Helm chart and dependency audit, secret scan, integration tests.</li>
 <li><strong>The version check.</strong> The tag, <code>version</code> and <code>appVersion</code> in
-<code>deploy/helm/diffplane/Chart.yaml</code>, and a <code>## X.Y.Z</code> section in <code>CHANGELOG.md</code> must
-agree. Otherwise the run stops and names the mismatch.</li>
+<code>deploy/helm/diffplane/Chart.yaml</code> must agree, and <code>CHANGELOG.md</code> must have a
+non-empty <code>## X.Y.Z</code> section (<code>scripts/release_notes.py</code>). Otherwise the run stops
+and names the problem. The tag's version must have the form <code>X.Y.Z</code> or
+<code>X.Y.Z-suffix</code>.</li>
 <li><strong>The image builds.</strong> The GitHub release is created only after all three images are
 pushed and attested, and the chart only after the release exists, so a chart always
 points at a finished build. A chart version that is already published is never

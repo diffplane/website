@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diffplane — Architecture &amp; Feature Matrix: Diffplane docs</title>
-  <meta name="description" content="Reflects the code as it stands. Where something is partially implemented or absent, it says so; this document is meant to be trustworthy about gaps rather than aspirational.">
+  <meta name="description" content="Describes the code as it stands, including what is partial or missing.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,17 +98,25 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Diffplane — Architecture &amp; Feature Matrix</p>
 <h1 id="diffplane--architecture--feature-matrix">Diffplane — Architecture &amp; Feature Matrix</h1>
-<p>Reflects the code as it stands. Where something is partially implemented or absent,
-it says so; this document is meant to be trustworthy about gaps rather than
-aspirational.</p>
+<p>Describes the code as it stands, including what is partial or missing.</p>
 <hr />
 <h2 id="1-components">1. Components</h2>
 <pre><code>core/                  imported by everything, imports nothing from the app
   settings.py          configuration (pydantic-settings)
-  db.py                engine, SessionLocal, the single declarative Base
-  models.py            Change, Plan, Deployment
+  db.py                engine, SessionLocal, the declarative Base of the main database
+  models.py            Change, ChangeApproval, Plan, Deployment, DeploymentRecord,
+                       DeployConfig, VcsIdentity, DeployPermission, SecurityKey,
+                       release notes and compliance template models
   security.py          session cookie, Keycloak JWT, RBAC, risk bands
   policy.py            shared OPA client accessor
+  compliance.py        compliance controls, evidence, signed attestations
+  crypto.py            password hashing, field encryption
+  environment.py       DIFFPLANE_ENV: production or development mode
+  ledger.py            hash chaining and attestation signing
+  signer.py            signatures on approvals, deployment orders, audit checkpoints
+  security_headers.py  browser security headers
+  startup_checks.py    refuses unsafe configuration in production
+  change_ref.py, static_files.py, version.py
 
 main.py                composition only: config, middleware, router table, lifecycle
 
@@ -116,13 +124,21 @@ api/                   routers, one module per resource
   schemas.py           request/response models
   deps.py              HTTP-layer dependencies
   system.py            login/logout, health, readiness, plugin registry, served UI
+  api_docs.py          per-plugin OpenAPI documents (PLUGIN_APIS.md)
   changes.py           change CRUD, deletion, policy evaluation
   approvals.py         the four-eyes workflow: approve, reject, approval state
   deployments.py       trigger, status, logs, rollback
+  deployment_records.py  per-deployment ledger records: read, verify, export
+  ci_deploy.py         deployments requested by GitLab CI
+  deploy_configs.py    per-repository deploy settings
+  identities.py        links between VCS accounts and Diffplane users
   plans.py             plan ingestion
   audit.py             audit log query and chain verification
   notifications.py     channel configuration
-  policies.py          Rego management, compliance templates
+  policies.py          Rego management, compliance note templates
+  compliance.py        compliance controls, evidence, attestations (/api/compliance)
+  compliance_templates.py, release_notes.py   release notes in compliance formats
+  security_keys.py     users' FIDO2 security keys
 
 services/              logic that outlives a request
   deployment.py        submitting and polling a deployment through Receptor
@@ -132,21 +148,28 @@ services/              logic that outlives a request
   reconciliation.py    reports queue state at startup
   approvals.py         four-eyes approver counting
   notifications.py     process-wide notification manager
+  deploy_orders.py     signed deployment orders
+  deployment_records.py, deployment_records_pdf.py   per-deployment ledger
+  audit_integrity.py   audit chain verification, signed exported checkpoints
+  risk.py              risk score with its terms (from OPA)
+  executors.py, deploy_config.py, targets.py, policy_check.py,
+  release_notes.py, release_notes_pdf.py, compliance_templates.py,
+  security_keys.py, user_directory.py
 
-`services.deployment` imports neither the application nor the `api/` layer, so a
-worker process can call it unchanged -- the groundwork for moving deployments off
-in-process background tasks.
+`services.deployment` imports neither the application nor the `api/` layer, so the
+worker (`services/worker.py`) can run it in a separate process.
 
-templates/compliance/  SOX and PCI note templates, as files
+templates/compliance/  compliance note templates (SOX, PCI, SOC 2, ISO 27001,
+                       NIST 800-53 CM-3, HIPAA, ITIL, DORA), as files
 
 webhook_signatures.py  inbound webhook verification (HMAC / shared token)
 audit_log.py           audit model and logger
 notifications.py       Slack / Teams / email clients
 opa_client.py          OPA HTTP client
 webhook_replay_protection.py   deduplication and replay windows
-migrate.py             migration runner with a checksum ledger
+migrate.py             runs Alembic migrations (main, facts and state databases) and grants
 
-plugins/               11 auto-discovered plugins
+plugins/               17 auto-discovered plugins
 web/                   vanilla-JS single-page frontend
 policies/              Rego policies loaded by OPA
 alembic/versions/      schema revisions (Alembic)
@@ -164,11 +187,14 @@ without. Enforceable by inspection:</p>
 <pre><code class="language-bash"># A service imports without constructing the app:
 python -c &quot;import sys, services.deployment; print('main' in sys.modules)&quot;   # False
 </code></pre>
-<p>There is exactly one <code>declarative_base()</code>, in <code>core/db.py</code>. All 30 tables share it.</p>
+<p>The main database has one <code>declarative_base()</code>, in <code>core/db.py</code>; its 58 tables share
+it. <code>ansible_facts</code> (<code>plugins/ansible_facts/db.py</code>) and <code>tfstate_backend</code>
+(<code>plugins/tfstate_backend/db.py</code>) each have their own, for their separate databases.</p>
 <hr />
 <h2 id="2-request-path">2. Request path</h2>
 <pre><code>request
   → log_requests middleware        assigns/propagates X-Request-ID
+  → security headers               core/security_headers.py
   → CORS middleware                explicit origin allowlist, or disabled
   → route dependency               require_role(...) → require_auth
                                      → Bearer token: verify_keycloak_token()
@@ -181,7 +207,10 @@ python -c &quot;import sys, services.deployment; print('main' in sys.modules)&qu
 </code></pre>
 <hr />
 <h2 id="3-feature-matrix">3. Feature matrix</h2>
-<h3 id="implemented-and-exercised-by-tests">Implemented and exercised by tests</h3>
+<p>&quot;Smoke&quot; is <code>scripts/smoke_test.py</code> against the docker-compose stack; &quot;unit&quot; is
+<code>tests/unit</code>; &quot;plugin suite&quot; is the plugin's own <code>test_*.py</code>, which CI runs in the
+integration job.</p>
+<h3 id="implemented-and-covered-by-tests">Implemented and covered by tests</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -194,116 +223,136 @@ python -c &quot;import sys, services.deployment; print('main' in sys.modules)&qu
 <tr>
 <td>Signed session cookies</td>
 <td><code>core/security.py</code></td>
-<td>unit + integration</td>
+<td>unit (<code>test_session_cookie.py</code>) + smoke (login)</td>
 </tr>
 <tr>
 <td>Keycloak JWT verification (sig/exp/iss/aud)</td>
 <td><code>core/security.py</code></td>
-<td>unit</td>
+<td>unit (<code>test_keycloak_token.py</code>)</td>
 </tr>
 <tr>
 <td>RBAC — viewer / auditor / editor / admin (<a href="roles-and-permissions.html">roles</a>)</td>
 <td><code>core/security.py</code></td>
-<td>integration</td>
+<td>unit + smoke (auditor role)</td>
 </tr>
 <tr>
-<td>Change CRUD, approve, reject, delete</td>
-<td><code>main.py</code></td>
-<td>integration + UI</td>
+<td>Change CRUD, approve, reject, delete; four-eyes</td>
+<td><code>api/changes.py</code>, <code>api/approvals.py</code>, <code>services/approvals.py</code></td>
+<td>unit (<code>test_four_eyes.py</code>) + smoke</td>
+</tr>
+<tr>
+<td>Approvals counted only for the reviewed commit</td>
+<td><code>api/approvals.py</code>, <code>services/approvals.py</code></td>
+<td>smoke</td>
+</tr>
+<tr>
+<td>GitLab merge request approvals (per repository, admin opt-in)</td>
+<td><code>plugins/gitlab_cicd/mr_approvals.py</code></td>
+<td>unit (<code>test_gitlab_mr_approvals.py</code>) + smoke (fake GitLab)</td>
 </tr>
 <tr>
 <td>Deployment rollback</td>
-<td><code>main.py</code></td>
-<td>integration</td>
+<td><code>api/deployments.py</code></td>
+<td>unit (<code>test_rollback_conflict.py</code>) + smoke</td>
 </tr>
 <tr>
 <td>Plan ingestion</td>
-<td><code>main.py</code></td>
-<td>integration</td>
+<td><code>api/plans.py</code></td>
+<td>unit (<code>test_plans_list.py</code>) + smoke</td>
 </tr>
 <tr>
 <td>OPA policy evaluation (fail-closed)</td>
-<td><code>main.py</code>, <code>core/policy.py</code></td>
-<td>integration</td>
+<td><code>api/changes.py</code>, <code>core/policy.py</code>, <code>services/policy_gate.py</code></td>
+<td>smoke</td>
 </tr>
 <tr>
 <td>Risk scoring, persisted to the change</td>
-<td><code>policies/risk_assessment.rego</code></td>
-<td>unit + integration</td>
-</tr>
-<tr>
-<td>Policy import with Rego compile validation</td>
-<td><code>main.py</code>, <code>opa_client.py</code></td>
-<td>integration</td>
+<td><code>policies/risk_assessment.rego</code>, <code>services/risk.py</code></td>
+<td>unit (<code>test_risk.py</code>, <code>test_risk_bands.py</code>) + <code>opa test</code></td>
 </tr>
 <tr>
 <td>Audit log + query API</td>
-<td><code>audit_log.py</code>, <code>main.py</code></td>
-<td>integration</td>
+<td><code>audit_log.py</code>, <code>api/audit.py</code></td>
+<td>smoke</td>
 </tr>
 <tr>
 <td>Webhook signature verification</td>
 <td><code>webhook_signatures.py</code></td>
-<td>unit + integration</td>
+<td>unit + smoke</td>
 </tr>
 <tr>
 <td>Webhook replay protection</td>
 <td><code>webhook_replay_protection.py</code></td>
-<td>integration</td>
+<td>unit</td>
 </tr>
 <tr>
 <td>Ansible execution via Receptor</td>
 <td><code>plugins/ansible_receptor/</code></td>
-<td>integration</td>
+<td>smoke</td>
 </tr>
 <tr>
 <td>OpenTofu plan/apply</td>
 <td><code>plugins/terraform_executor/</code></td>
-<td>integration</td>
+<td>unit (<code>test_hardening_terraform_executor.py</code>) + smoke (plan)</td>
 </tr>
 <tr>
-<td>Governed runners: OpenTofu containers per deployment on ECS/EKS, Receptor runners for Ansible, defined four-eyes (<a href="governed-runners.html">guide</a>)</td>
+<td>Governed runners: OpenTofu containers per deployment on ECS/EKS, Receptor runners for Ansible (<a href="governed-runners.html">guide</a>)</td>
 <td><code>plugins/governed_runner/</code></td>
 <td>unit (fake AWS)</td>
 </tr>
 <tr>
 <td>OpenTofu state diffing</td>
 <td><code>plugins/tfstate_parser/</code></td>
-<td>integration</td>
+<td>smoke</td>
 </tr>
 <tr>
-<td>Scheduled drift detection (hourly; out-of-state resources)</td>
+<td>Scheduled drift detection (<code>DRIFT_CHECK_INTERVAL</code>, default hourly; reports unmanaged resources)</td>
 <td><code>plugins/tfdriftcheck/</code></td>
-<td>integration</td>
+<td>unit (<code>test_tfdriftcheck.py</code>)</td>
 </tr>
 <tr>
-<td>Secrets management (Vault/AWS/Azure/GCP)</td>
+<td>Secrets management (Vault/AWS/Azure/GCP clients)</td>
 <td><code>plugins/secrets_manager/</code></td>
-<td>integration</td>
+<td>unit + smoke (AWS only, on MiniStack)</td>
 </tr>
 <tr>
 <td>GitLab / GitHub pipeline tracking + approval</td>
 <td><code>plugins/gitlab_cicd/</code>, <code>plugins/github_actions/</code></td>
-<td>integration</td>
+<td>unit + smoke (webhooks)</td>
 </tr>
 <tr>
 <td>ArgoCD application sync</td>
 <td><code>plugins/argocd/</code></td>
-<td>integration</td>
+<td>unit (<code>test_hardening_argocd.py</code>) + smoke (health, application list)</td>
 </tr>
 <tr>
-<td>Readiness probe with dependency checks</td>
-<td><code>main.py</code></td>
-<td>integration</td>
+<td>FluxCD alert ingestion</td>
+<td><code>plugins/fluxcd/</code></td>
+<td>plugin suite (endpoints)</td>
 </tr>
 <tr>
-<td>Migration ledger with checksums</td>
-<td><code>migrate.py</code></td>
-<td>startup + manual</td>
+<td>Pulumi execution</td>
+<td><code>plugins/pulumi_executor/</code></td>
+<td>unit (<code>test_hardening_pulumi_executor.py</code>) + plugin suite (endpoints)</td>
+</tr>
+<tr>
+<td>Renovate dependency gating</td>
+<td><code>plugins/renovate/</code></td>
+<td>unit (<code>test_renovate_policy.py</code>) + plugin suite (endpoints)</td>
+</tr>
+<tr>
+<td>Compliance controls / evidence review / attestation</td>
+<td><code>core/compliance.py</code>, <code>api/compliance.py</code>, <code>plugins/soc2/</code></td>
+<td>plugin suite (<code>plugins/soc2/test_soc2.py</code>)</td>
+</tr>
+<tr>
+<td>Alembic migrations</td>
+<td><code>migrate.py</code>, <code>alembic/</code></td>
+<td>unit (<code>test_postgres_migration_0028.py</code>, needs Postgres) + every stack start</td>
 </tr>
 </tbody>
 </table></div>
-<h3 id="implemented-not-yet-covered-by-tests">Implemented, not yet covered by tests</h3>
+<h3 id="implemented-not-covered-by-tests">Implemented, not covered by tests</h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -313,30 +362,22 @@ python -c &quot;import sys, services.deployment; print('main' in sys.modules)&qu
 </thead>
 <tbody>
 <tr>
-<td>FluxCD alert ingestion</td>
-<td>Plugin loads and serves; no smoke coverage</td>
+<td>Policy import with Rego compile validation</td>
+<td><code>api/policies.py</code>; off unless <code>POLICY_IMPORT_ENABLED=true</code></td>
 </tr>
 <tr>
-<td>Pulumi execution</td>
-<td>Plugin loads and serves; no smoke coverage</td>
-</tr>
-<tr>
-<td>Renovate dependency gating</td>
-<td>Webhook verification tested; approval flow not</td>
-</tr>
-<tr>
-<td>Compliance controls / evidence review / attestation</td>
-<td>Covered by <code>plugins/soc2/test_soc2.py</code>; no smoke coverage</td>
+<td>Readiness probe with dependency checks</td>
+<td><code>GET /api/health/ready</code> in <code>api/system.py</code></td>
 </tr>
 <tr>
 <td>Notification delivery</td>
-<td>The config API is tested; no test sends a real Slack/Teams/email message</td>
+<td>Email body escaping is unit-tested (<code>test_notification_email.py</code>); no test sends a real Slack/Teams/email message</td>
 </tr>
 </tbody>
 </table></div>
 <hr />
 <h2 id="4-plugins">4. Plugins</h2>
-<p>All seventeen load at startup unless configuration turns them off: <code>PLUGINS_ENABLED</code> is
+<p>All seventeen are discovered at startup unless configuration turns them off: <code>PLUGINS_ENABLED</code> is
 an allowlist and <code>PLUGINS_DISABLED</code> a denylist (it wins), both comma-separated plugin
 names. Disabled plugins are skipped before import and listed in <code>GET /api/plugins</code>
 under <code>disabled</code>. Discovery failures are reported at <code>ERROR</code> and surfaced under
@@ -389,7 +430,7 @@ under <code>disabled</code>. Discovery failures are reported at <code>ERROR</cod
 <tr>
 <td><code>gitlab_cicd</code></td>
 <td><code>/api/plugins/gitlab_cicd</code></td>
-<td><code>gitlab_connections</code>, <code>gitlab_projects</code>, <code>gitlab_pipelines</code>, <code>gitlab_jobs</code></td>
+<td><code>gitlab_connections</code>, <code>gitlab_projects</code>, <code>gitlab_pipelines</code>, <code>gitlab_jobs</code>, <code>gitlab_merge_requests</code></td>
 </tr>
 <tr>
 <td><code>pulumi_executor</code></td>
@@ -450,15 +491,15 @@ prefix is still served (hidden from the schema) for existing pipelines.</p>
 </blockquote>
 <hr />
 <h2 id="5-data-model">5. Data model</h2>
-<p>Core tables live in <code>core/models.py</code>; plugin tables live with their plugin. Schema
-comes from <code>migrations/*.sql</code>, <strong>not</strong> from <code>create_all</code> — that is never called in
-production code.</p>
-<p>Schema is managed by <strong>Alembic</strong> (<code>alembic/versions/</code>). Plugin tables are ordinary
-ORM models on the shared <code>Base</code>, so autogenerate covers them along with everything
-else; plugins no longer ship their own SQL.</p>
+<p>Core tables live in <code>core/models.py</code> and other <code>core/</code> modules; plugin tables live
+with their plugin. Schema is managed by <strong>Alembic</strong> (<code>alembic/versions/</code>), not by
+<code>create_all</code>, which production code never calls. Plugin tables in the main database
+are ordinary ORM models on the shared <code>Base</code>, so autogenerate covers them. The
+<code>ansible_facts</code> and <code>tfstate_backend</code> databases have their own Alembic histories
+under <code>plugins/&lt;name&gt;/migrations/</code>.</p>
 <p><code>alembic/env.py</code> restricts comparison to tables Diffplane declares. That restriction is
 not optional: Keycloak shares this database, and without it autogenerate would emit
-DROP statements for its ~89 tables. It also refuses to run at all if any plugin fails
+DROP statements for its tables. It also refuses to run at all if any plugin fails
 to import, since a missing plugin's tables would otherwise look extraneous.</p>
 <p><code>migrate.py</code> distinguishes three cases -- already on Alembic, a pre-Alembic database
 (stamp the baseline rather than run it), and a fresh database (build from the
@@ -466,8 +507,8 @@ baseline). The superseded SQL is archived under <code>migrations/legacy/</code> 
 transition.</p>
 <blockquote>
 <p><strong>Keycloak shares this database.</strong> <code>docker-compose.yml</code> points <code>KC_DB_URL</code> at the same
-<code>diffplane</code> database, so of the ~125 tables in the <code>public</code> schema only ~36 are
-Diffplane's; the rest are Keycloak's. Nothing separates them by schema or role. Queries
+<code>diffplane</code> database, so most tables in the <code>public</code> schema are Keycloak's. Nothing
+separates them by schema. Queries
 that enumerate tables, and any backup or retention policy, need to account for that.</p>
 </blockquote>
 <hr />
@@ -586,7 +627,7 @@ that enumerate tables, and any backup or retention policy, need to account for t
 <tbody>
 <tr>
 <td><s><code>main.py</code> is still large</s></td>
-<td>Resolved. Split into <code>api/</code> routers and <code>services/</code>; <code>main.py</code> is ~180 lines of composition with no route handlers.</td>
+<td>Resolved. Split into <code>api/</code> routers and <code>services/</code>; <code>main.py</code> is ~240 lines of composition with no route handlers.</td>
 </tr>
 <tr>
 <td><s>Two migration systems</s></td>
@@ -598,11 +639,11 @@ that enumerate tables, and any backup or retention policy, need to account for t
 </tr>
 <tr>
 <td>Frontend has no build step</td>
-<td>2.5k lines of global-scope <code>app.js</code> wired to <code>onclick</code> attributes. Output is escaped, but there is no module system or bundler.</td>
+<td>About 5.2k lines of global-scope <code>app.js</code> wired to <code>onclick</code> attributes. Output is escaped, but there is no module system or bundler.</td>
 </tr>
 <tr>
 <td><s>Helm chart is minimal</s></td>
-<td>Resolved. Probes, resources, non-root + read-only-root securityContext, ServiceAccount, Ingress, a pre-install/pre-upgrade migration hook that works on a first install, an optional standalone worker Deployment, and every environment variable the app reads. Guards refuse to render an unsafe configuration. See <a href="helm-chart.html">deploy/helm/diffplane/README.md</a>.</td>
+<td>Resolved. Probes, resources, non-root + read-only-root securityContext, ServiceAccount, Ingress, a pre-install/pre-upgrade migration hook that works on a first install, an optional standalone worker Deployment and a PodDisruptionBudget. Guards refuse to render an unsafe configuration. See <a href="helm-chart.html">deploy/helm/diffplane/README.md</a>.</td>
 </tr>
 <tr>
 <td>Change history is not modelled</td>
@@ -614,7 +655,7 @@ that enumerate tables, and any backup or retention policy, need to account for t
 </tr>
 <tr>
 <td>Redis is unused by the app</td>
-<td>It backs <code>argocd-repo-server</code> only.</td>
+<td>In <code>docker-compose.yml</code> it backs only the ArgoCD containers of the <code>argocd-real</code> profile.</td>
 </tr>
 <tr>
 <td><s>One approval could hang the whole process</s></td>
@@ -631,13 +672,18 @@ that enumerate tables, and any backup or retention policy, need to account for t
 </tbody>
 </table></div>
 <h3 id="not-started">Not started</h3>
-<p>Multi-tenancy · fine-grained/resource-level RBAC · OpenTelemetry tracing · <code>/metrics</code> ·
-signed evidence bundles · policy dry-run against history. (Scheduled drift detection:
-<a href="drift-check.html">tfdriftcheck</a>; Pulumi drift is not covered yet.)
-(Change <em>status</em> history is now partly covered: approval decisions are append-only.)</p>
+<ul>
+<li>Multi-tenancy</li>
+<li>Fine-grained / resource-level RBAC</li>
+<li>OpenTelemetry tracing</li>
+<li>A Prometheus <code>/metrics</code> endpoint</li>
+<li>Signed evidence bundles (evidence digests are unsigned)</li>
+<li>Policy dry-run against history</li>
+<li>Drift detection for Pulumi stacks (<a href="drift-check.html">tfdriftcheck</a> covers OpenTofu/Terraform)</li>
+</ul>
 <hr />
 <h2 id="7-verifying-this-document">7. Verifying this document</h2>
-<p>Every claim above is checkable against a running stack:</p>
+<p>Against a running stack:</p>
 <pre><code class="language-bash"># Plugins actually loaded, and any that failed to import
 curl -s localhost:8080/api/plugins -b cookies.txt | python3 -m json.tool
 
@@ -648,7 +694,7 @@ curl -s localhost:8080/openapi.json | python3 -c &quot;import json,sys; print('\
 curl -s localhost:8080/api/health/ready | python3 -m json.tool
 
 # Applied migrations
-docker compose exec -T db psql -U diffplane -d diffplane -c &quot;SELECT filename, applied_at FROM schema_migrations ORDER BY filename;&quot;
+docker compose exec -T app python migrate.py --status
 
 # No plugin imports the application
 grep -rn &quot;from main import&quot; plugins/*/plugin.py

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Keycloak Authentication Examples: Diffplane docs</title>
-  <meta name="description" content="This document provides practical examples for using Keycloak authentication with the Diffplane API.">
+  <meta name="description" content="Examples of calling the Diffplane API with Keycloak access tokens.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,7 +98,7 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Keycloak Authentication Examples</p>
 <h1 id="keycloak-authentication-examples">Keycloak Authentication Examples</h1>
-<p>This document provides practical examples for using Keycloak authentication with the Diffplane API.</p>
+<p>Examples of calling the Diffplane API with Keycloak access tokens.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ol>
 <li>
@@ -107,15 +107,25 @@
 </code></pre>
 </li>
 <li>
-<p>Wait for Keycloak to be ready and run the setup script:</p>
+<p>Wait for Keycloak to be ready and run the setup script, which creates the
+<code>diffplane</code> realm, the <code>diffplane-api</code> and <code>diffplane-web</code> clients, the realm roles
+and the users below:</p>
 <pre><code class="language-bash">./scripts/setup-keycloak.sh
 </code></pre>
 </li>
 </ol>
+<p>An <code>Authorization: Bearer</code> token is verified whenever a request carries one, in every
+<code>AUTH_MODE</code> (<code>core/security.py</code>, <code>get_current_user_from_cookie</code>): signature (RS256,
+from the realm's JWKS), expiry, issuer (<code>KEYCLOAK_ISSUER</code>) and, unless
+<code>KEYCLOAK_VERIFY_AUD=false</code>, audience (<code>KEYCLOAK_CLIENT_ID</code>). <code>AUTH_MODE</code> decides the
+rest: <code>basic</code> (the compose default) and <code>hybrid</code> also accept the session cookie from
+<code>POST /login</code>; <code>keycloak</code> disables <code>/login</code>.</p>
 <h2 id="getting-access-tokens">Getting Access Tokens</h2>
 <p>The setup script creates the same users as the local accounts in <code>docker-compose.yml</code>,
-with the same passwords and roles. They are for local use only: Diffplane refuses these
-passwords in production.</p>
+with the same passwords and roles. They are for local use only. Diffplane's production
+startup check refuses these passwords for local accounts (<code>BASIC_AUTH_USERS</code>,
+<code>core/startup_checks.py</code>); it cannot see Keycloak passwords, so change them in
+Keycloak yourself.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -177,7 +187,10 @@ echo &quot;Token: $TOKEN&quot;
 <h2 id="using-tokens-with-api-requests">Using Tokens with API Requests</h2>
 <h3 id="roles">Roles</h3>
 <p>Diffplane reads the realm and client roles <code>admin</code>, <code>editor</code>, <code>auditor</code> and <code>viewer</code>
-(<code>scripts/setup-keycloak.sh</code> creates them). A user with several gets the most powerful.
+(<code>scripts/setup-keycloak.sh</code> creates them as realm roles); client roles are read from
+the <code>KEYCLOAK_CLIENT_ID</code> client. A user with several gets the most powerful
+(admin &gt; editor &gt; auditor); a valid token with none of them is a <code>viewer</code>
+(<code>core/security.py</code>, <code>role_from_names</code>). Missing a role gives <code>403 Insufficient permissions</code>; no or an invalid token gives <code>401</code>.
 <code>auditor</code> reads everything an admin reads, with secrets masked, and changes nothing. See
 <a href="roles-and-permissions.html">Roles and permissions</a>.</p>
 <h3 id="view-changes-viewer-role-required">View Changes (viewer role required)</h3>
@@ -196,26 +209,17 @@ echo &quot;Token: $TOKEN&quot;
   -H &quot;Content-Type: application/json&quot; \
   -d @examples/plan-ingest.json
 </code></pre>
-<h3 id="manage-repository-configs-admin-role-required">Manage Repository Configs (admin role required)</h3>
-<pre><code class="language-bash"># List repository configs
+<h3 id="notification-settings-admin-role-required">Notification Settings (admin role required)</h3>
+<pre><code class="language-bash"># Read (admin, or auditor with credentials masked)
+curl -s http://localhost:8080/api/notifications/config \
   -H &quot;Authorization: Bearer $TOKEN&quot; \
   | jq .
 
-# Create a new repository config
+# Change (admin only); see NOTIFICATIONS.md
+curl -X POST http://localhost:8080/api/notifications/config \
   -H &quot;Authorization: Bearer $TOKEN&quot; \
   -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;gitlab_project_id&quot;: 12345678,
-    &quot;project_url&quot;: &quot;https://gitlab.com/myorg/infrastructure&quot;,
-    &quot;project_name&quot;: &quot;infrastructure&quot;,
-    &quot;enabled&quot;: true,
-    &quot;target_branches&quot;: [&quot;main&quot;, &quot;production&quot;],
-    &quot;plan_job_patterns&quot;: [&quot;tofu-plan&quot;, &quot;terraform-plan&quot;],
-    &quot;poll_interval_seconds&quot;: 300,
-    &quot;artifact_path&quot;: &quot;plan.json&quot;,
-    &quot;extract_from_logs&quot;: true,
-    &quot;ignore_draft&quot;: true
-  }'
+  -d '{&quot;slack_enabled&quot;: false, &quot;teams_enabled&quot;: false, &quot;email_enabled&quot;: false}'
 </code></pre>
 <h2 id="token-inspection">Token Inspection</h2>
 <p>You can decode and inspect the JWT token:</p>
@@ -233,7 +237,7 @@ echo $TOKEN | cut -d'.' -f2 | base64 -d 2&gt;/dev/null | jq .
   &quot;azp&quot;: &quot;diffplane-api&quot;,
   &quot;preferred_username&quot;: &quot;admin&quot;,
   &quot;email&quot;: &quot;admin@diffplane.local&quot;,
-  &quot;name&quot;: &quot;Alice Admin&quot;,
+  &quot;name&quot;: &quot;admin Demo&quot;,
   &quot;realm_access&quot;: {
     &quot;roles&quot;: [&quot;admin&quot;]
   }
@@ -250,36 +254,37 @@ person cannot approve under both identities. With <code>AUTH_MODE=keycloak</code
 <code>/login</code> form is disabled (404).</p>
 <h2 id="authorization-testing">Authorization Testing</h2>
 <h3 id="test-viewer-permissions">Test Viewer Permissions</h3>
-<pre><code class="language-bash"># Viewer can read changes ✓
+<pre><code class="language-bash"># Viewer can read changes
 curl -s http://localhost:8080/api/changes \
   -H &quot;Authorization: Bearer $VIEWER_TOKEN&quot;
 
-# Viewer cannot ingest plans ✗
+# Viewer cannot ingest plans
 curl -X POST http://localhost:8080/api/plans \
   -H &quot;Authorization: Bearer $VIEWER_TOKEN&quot; \
   -H &quot;Content-Type: application/json&quot; \
   -d '{}'
-# Expected: 401 Unauthorized
+# Expected: 403 {&quot;detail&quot;: &quot;Insufficient permissions&quot;}
 </code></pre>
 <h3 id="test-editor-permissions">Test Editor Permissions</h3>
-<pre><code class="language-bash"># Editor can read changes ✓
+<pre><code class="language-bash"># Editor can read changes
 curl -s http://localhost:8080/api/changes \
   -H &quot;Authorization: Bearer $EDITOR_TOKEN&quot;
 
-# Editor can ingest plans ✓
+# Editor can ingest plans
 curl -X POST http://localhost:8080/api/plans \
   -H &quot;Authorization: Bearer $EDITOR_TOKEN&quot; \
   -H &quot;Content-Type: application/json&quot; \
   -d @examples/plan-ingest.json
 
-# Editor cannot manage repo configs ✗
+# Editor cannot change notification settings
+curl -X POST http://localhost:8080/api/notifications/config \
   -H &quot;Authorization: Bearer $EDITOR_TOKEN&quot; \
   -H &quot;Content-Type: application/json&quot; \
   -d '{}'
-# Expected: 401 Unauthorized
+# Expected: 403 {&quot;detail&quot;: &quot;Insufficient permissions&quot;}
 </code></pre>
 <h3 id="test-admin-permissions">Test Admin Permissions</h3>
-<pre><code class="language-bash"># Admin can do everything ✓
+<pre><code class="language-bash"># Admin passes every role check
 curl -s http://localhost:8080/api/changes \
   -H &quot;Authorization: Bearer $ADMIN_TOKEN&quot;
 
@@ -288,19 +293,25 @@ curl -X POST http://localhost:8080/api/plans \
   -H &quot;Content-Type: application/json&quot; \
   -d @examples/plan-ingest.json
 
-  -H &quot;Authorization: Bearer $ADMIN_TOKEN&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  -d '{...}'
+curl -s http://localhost:8080/api/notifications/config \
+  -H &quot;Authorization: Bearer $ADMIN_TOKEN&quot;
 </code></pre>
 <h2 id="hybrid-mode-testing">Hybrid Mode Testing</h2>
-<p>When AUTH_MODE=hybrid, both Basic Auth and Keycloak work:</p>
-<pre><code class="language-bash"># Using Keycloak token
+<p>With <code>AUTH_MODE=hybrid</code> (or <code>basic</code>), both a Keycloak token and a local session
+cookie work. Diffplane does not accept HTTP Basic (<code>-u user:pass</code>) on API requests:
+local users sign in at <code>POST /login</code> and send the cookie.</p>
+<p>In <code>hybrid</code> mode a token whose user name is also a local <code>BASIC_AUTH_USERS</code> name is
+refused (401). The compose stack's demo users have the same names in Keycloak and
+in <code>BASIC_AUTH_USERS</code>, so their tokens work in <code>basic</code> and <code>keycloak</code> mode but not in
+<code>hybrid</code>.</p>
+<pre><code class="language-bash"># Using a Keycloak token
 curl -s http://localhost:8080/api/changes \
   -H &quot;Authorization: Bearer $TOKEN&quot;
 
-# Using Basic Auth
-curl -s http://localhost:8080/api/changes \
-  -u admin:adminpass
+# Using a local account
+curl -s -c cookies.txt -X POST http://localhost:8080/login \
+  -d 'username=admin&amp;password=adminpass'
+curl -s http://localhost:8080/api/changes -b cookies.txt
 </code></pre>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <h3 id="token-expired">Token Expired</h3>
@@ -326,7 +337,7 @@ curl -s http://localhost:8080/api/changes \
 <p>Ensure Keycloak is healthy:</p>
 <pre><code class="language-bash">curl -s http://localhost:8180/health/ready
 </code></pre>
-<p>Expected response: <code>{&quot;status&quot;: &quot;UP&quot;}</code></p>
+<p>The response has <code>&quot;status&quot;: &quot;UP&quot;</code> when Keycloak is ready.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/keycloak-auth-examples.md">docs/keycloak-auth-examples.md</a></p>
 </main>

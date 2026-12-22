@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -141,11 +141,15 @@ as PDF, one deployment or a whole period, and checked without Diffplane.</p>
 </tr>
 </tbody>
 </table></div>
-<p>Secrets never enter a record: variables and extra vars are listed by <strong>name</strong> only.</p>
-<p>A record is sealed when the deployment ends, whichever way it ends: succeeded, failed,
-timed out, refused before it ran, or abandoned by the queue. If Diffplane stopped at
-that moment, the worker seals the missing record within a minute of starting again,
-and the record says <em>sealed late</em>.</p>
+<p>Variable values are not stored in a record: variables and extra vars are listed by
+<strong>name</strong>, with a SHA-256 hash of the values.</p>
+<p>A record is sealed when the deployment ends with status <code>succeeded</code>, <code>failed</code> or
+<code>timeout</code> (a deployment refused before it ran, or abandoned by the queue, ends as
+<code>failed</code>). If no record was sealed at that moment (for example Diffplane stopped, or
+the signer was unavailable), the worker's sweep, which runs at most once a minute,
+seals the missing records of deployments that finished in the last 72 hours
+(<code>DEPLOYMENT_RECORD_SWEEP_HOURS</code>). A record sealed more than 10 minutes after its
+deployment ended says <em>sealed late</em>.</p>
 <h2 id="see-one-deployments-record">See one deployment's record</h2>
 <p>Open a deployment's log (from its change, or from the <strong>Deployment ledger</strong> list).
 Below the details, <strong>Ledger record #N</strong> shows whether the record verifies, and offers:</p>
@@ -172,10 +176,10 @@ log.</li>
 <pre><code class="language-bash">curl -s -b cookies.txt &quot;https://diffplane.example.com/api/deployment-records/export.pdf?start=2026-10-01&amp;end=2026-12-31&amp;environment=production&quot; -o q4-production.pdf
 curl -s -b cookies.txt &quot;https://diffplane.example.com/api/deployment-records/verify?start=2026-10-01&amp;end=2026-12-31&quot; | python3 -m json.tool
 </code></pre>
-<p>The other endpoints: <code>GET /api/deployments/{deployment_id}/record</code> (the record and its
-verification), <code>GET /api/deployments/{deployment_id}/record.json</code>,
+<p>The other endpoints, open to every signed-in role: <code>GET /api/deployments/{deployment_id}/record</code>
+(the record and its verification), <code>GET /api/deployments/{deployment_id}/record.json</code>,
 <code>GET /api/deployments/{deployment_id}/record.pdf</code> and <code>GET /api/deployment-records</code>
-(the list).</p>
+(the list). <code>verify</code> and <code>export.pdf</code> are for admins and auditors.</p>
 <h2 id="what-verification-checks">What verification checks</h2>
 <ul>
 <li>Each record still matches its hash (nothing in it was edited) and its signature
@@ -215,7 +219,7 @@ only add them, and the <code>deployment_records_append_only</code> trigger stops
 </tr>
 <tr>
 <td><em>finished, but has no record</em></td>
-<td>Records were deleted, or the sweep has not sealed it yet: check again after a minute</td>
+<td>Records were deleted, or the sweep has not sealed it yet (it runs at most once a minute, and only while a signer is available)</td>
 </tr>
 </tbody>
 </table></div>
@@ -234,8 +238,10 @@ python3 verify_deployment_record.py record.json \
   --public-key &quot;&lt;a public key Diffplane publishes&gt;&quot;
 </code></pre>
 <p>The same values are printed in the PDF (<strong>Body SHA-256</strong>, <strong>Previous record hash</strong>,
-<strong>Signature</strong>, <strong>Signing public key</strong>). Exit status <code>0</code> means the record is exactly
-what Diffplane signed, in its place in the ledger.</p>
+<strong>Signature</strong>, <strong>Signing public key</strong>; pass the first with <code>--body-sha256</code> to compare).
+Exit status <code>0</code> means the signature over the body and the previous record's hash
+verifies with one of the given public keys: the record is what Diffplane signed, after
+that previous record.</p>
 <p>Reference: <a href="tamper-evident-ledger.html#12-deployment-records">Tamper-evident ledger</a>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/docs/HELP_DEPLOYMENT_LEDGER.md">docs/HELP_DEPLOYMENT_LEDGER.md</a></p>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Drift check (tfdriftcheck plugin): Diffplane docs</title>
-  <meta name="description" content="Every hour, Diffplane checks each OpenTofu workspace for drift: resources changed or deleted outside OpenTofu, and resources that exist in the cloud but in no known state. New drif">
+  <meta name="description" content="Every hour by default (DRIFT_CHECK_INTERVAL), Diffplane checks each OpenTofu workspace it knows for drift: resources changed or deleted outside OpenTofu, and (AWS only) resources t">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item active" aria-current="page" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,11 +98,12 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Drift check (tfdriftcheck plugin)</p>
 <h1 id="drift-check-tfdriftcheck-plugin">Drift check (tfdriftcheck plugin)</h1>
-<p>Every hour, Diffplane checks each OpenTofu workspace for <strong>drift</strong>: resources changed or
-deleted outside OpenTofu, and resources that exist in the cloud but in no known state.
-New drift opens a change of type <code>drift</code>, is written to the audit log and notified, and
-raises the risk of every change for that workspace by 25 until it is resolved or
-accepted.</p>
+<p>Every hour by default (<code>DRIFT_CHECK_INTERVAL</code>), Diffplane checks each OpenTofu
+workspace it knows for <strong>drift</strong>: resources changed or deleted outside OpenTofu, and
+(AWS only) resources that exist in the cloud but in no known state. New drift opens a
+change of type <code>drift</code>, is written to the audit log and notified, and raises the risk
+of every change of that workspace's repository and environment by 25 until it is
+resolved or accepted.</p>
 <p><img src="assets/docs/images/gifs/drift-check.gif" alt="The Drift card, the +25 risk on a change of a drifted workspace, the drift change and the Drift page" loading="lazy" /></p>
 <p><em>A workspace that drifted (a tag changed by hand, an instance created outside OpenTofu):
 the dashboard's Drift filter, the +25 risk on a change of that workspace, the drift
@@ -127,8 +128,8 @@ and <strong>Details</strong> with each check's findings and log.</li>
 <ul>
 <li><strong>Undo it:</strong> apply the approved configuration again. The next check finds the
 workspace in sync, and the drift is <strong>resolved</strong>.</li>
-<li><strong>Keep it:</strong> approve the drift change. It needs two approvers, like any change, and is
-never deployed. The same drift then no longer adds risk. Then change the OpenTofu
+<li><strong>Keep it:</strong> approve the drift change. It needs at least two approvers, like any
+change, and is never deployed. The same drift then no longer adds risk. Then change the OpenTofu
 configuration to match, so the next apply doesn't undo it.</li>
 </ul>
 <p>Either way, it's audited (<code>drift.detected</code>, <code>drift.resolved</code>) and notified. The Drift
@@ -276,8 +277,7 @@ resources (<code>id</code>, <code>arn</code>, <code>name</code>, ...), never the
 <p>The inventory sees the account and region of the workspace's default provider. Resources
 that other tools or unchecked workspaces manage are reported until those workspaces are
 drift targets too, or an admin ignores them with <code>type:id</code> glob patterns (for example
-<code>aws_instance:i-0bastion*</code>). Neither DriftHound nor Burrito, which inspired this
-plugin, looks outside the state; workspaces with no AWS provider get an inventory error
+<code>aws_instance:i-0bastion*</code>). Workspaces with no AWS provider get an inventory error
 and are checked for drift as usual. Other providers: add kinds to
 <code>plugins/tfdriftcheck/inventory.py</code>.</p>
 <h2 id="what-is-checked">What is checked</h2>
@@ -313,7 +313,7 @@ configuration.</li>
 </tr>
 <tr>
 <td><strong>Accepted</strong></td>
-<td>Approve the drift change: two approvers, like any change. The same drift no longer adds risk. A drift change is never deployed.</td>
+<td>Approve the drift change: at least two approvers, like any change. The same drift no longer adds risk. A drift change is never deployed.</td>
 </tr>
 <tr>
 <td><strong>Resolved</strong></td>
@@ -326,8 +326,8 @@ drift events, how many are resolved or open, and the median and longest time to 
 (until in sync again, or accepted).</p>
 <h2 id="schedule-and-concurrency">Schedule and concurrency</h2>
 <p><code>DRIFT_CHECK_INTERVAL</code> (seconds, default 3600; 0 turns the schedule off) sets the rounds.
-A round first refreshes the applied workspaces, then checks each enabled one not checked
-within the interval, one at a time. <strong>Check now</strong> (editors) runs one at once. Two checks
+A round first refreshes the applied workspaces, then checks, one at a time, each enabled
+one whose last check is older than 90% of the interval (at least 60 seconds). <strong>Check now</strong> (editors) runs one at once. Two checks
 of one workspace never run together: a PostgreSQL advisory lock per workspace across
 replicas, and OpenTofu's own state lock on the executor (<code>-lock-timeout=120s</code>).</p>
 <div class="table-wrap"><table>
@@ -418,11 +418,10 @@ cannot silently stop the checks.</p>
 </tr>
 </tbody>
 </table></div>
-<h2 id="not-covered-yet">Not covered yet</h2>
+<h2 id="not-covered">Not covered</h2>
 <ul>
-<li><strong>Pulumi</strong>: <code>pulumi preview --refresh --expect-no-changes</code> in the Pulumi executor would
-give the same signal; not implemented.</li>
-<li>Providers other than AWS for the inventory.</li>
+<li>Pulumi stacks are not checked for drift.</li>
+<li>The inventory has AWS kinds only.</li>
 </ul>
 <h2 id="tests">Tests</h2>
 <ul>

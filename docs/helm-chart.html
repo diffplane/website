@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -148,9 +148,10 @@ helm install diffplane deploy/helm/diffplane \
   --set config.OPA_SERVER=http://opa:8181 \
   --set config.AUDIT_ANCHOR_URL=https://collector.example/diffplane-checkpoints
 </code></pre>
-<p>The application refuses to start without <code>SESSION_SECRET</code>, <code>DATABASE_URL</code>,
-<code>LEDGER_HMAC_KEY</code> and a governance signing key, and with any published development
-value or demo password (<code>core/startup_checks.py</code>).</p>
+<p>The chart sets <code>DIFFPLANE_ENV=PRODUCTION</code>. In production the application refuses to
+start without <code>LEDGER_HMAC_KEY</code> and a governance signing key, and with any published
+development value or demo password (<code>core/startup_checks.py</code>). <code>SESSION_SECRET</code> is
+required unless <code>AUTH_MODE=keycloak</code>.</p>
 <p><strong>Why two roles.</strong> Approval decisions, the audit log and its checkpoints,
 attestations and signed release notes are append-only: a trigger refuses <code>UPDATE</code>,
 <code>DELETE</code> and <code>TRUNCATE</code>. The trigger only holds if the application cannot disable it,
@@ -165,8 +166,6 @@ not hold. See <a href="tamper-evident-ledger.html">TAMPER_EVIDENT_LEDGER.md</a>.
 <code>SELECT ... FOR UPDATE SKIP LOCKED</code>, and holds a lease it refreshes by heartbeat. Work
 left by a worker that died is reclaimed and <strong>resumed</strong> — a reclaiming worker attaches
 to the Receptor job already running rather than submitting the playbook twice.</p>
-<p>Verified with 8 concurrent workers over 5 deployments: 5 distinct claims, no
-double-claims.</p>
 <p>Every replica runs a worker in-process. To separate the tiers, set
 <code>worker.enabled: true</code> and <code>config.RUN_EMBEDDED_WORKER: &quot;false&quot;</code>. The chart then adds a
 <code>&lt;release&gt;-worker</code> Deployment running <code>python -m services.worker</code> against the same
@@ -177,7 +176,7 @@ nothing would then run deployments.</p>
 deployment rather than having it reclaimed elsewhere. A PodDisruptionBudget keeps one
 replica serving during node drains.</p>
 <blockquote>
-<p>This required Postgres. <code>SKIP LOCKED</code> has no equivalent on other databases, and the
+<p>This requires Postgres. <code>SKIP LOCKED</code> has no equivalent on other databases, and the
 worker declines to start with a warning rather than error-looping if it finds one.</p>
 </blockquote>
 <hr />
@@ -208,7 +207,7 @@ worker declines to start with a warning rather than error-looping if it finds on
 </tr>
 <tr>
 <td><strong>Config</strong></td>
-<td>Every environment variable the application reads: settings in the ConfigMap, credentials in the Secret</td>
+<td>Settings from <code>config</code> in the ConfigMap, credentials in the Secret</td>
 </tr>
 <tr>
 <td><strong>Rollout</strong></td>
@@ -371,7 +370,7 @@ is started through the runner cluster's API, authenticated as the launcher role.
 <td>the controller would run without its certificates or reach nothing</td>
 </tr>
 <tr>
-<td><code>governedRunner.environments</code> with a repeated <code>name</code>, an <code>accountId</code> that is not 12 digits in quotes, a bad <code>region</code>, or a <code>roleArn</code> in another account; or <code>config.GOVERNED_RUNNER_ENVIRONMENTS</code> set directly</td>
+<td><code>governedRunner.environments</code> with a <code>name</code> that is not 1-32 lowercase letters, digits or <code>-</code>, a repeated <code>name</code>, an <code>accountId</code> that is not 12 digits in quotes, a bad <code>region</code>, or a <code>roleArn</code> in another account; or <code>config.GOVERNED_RUNNER_ENVIRONMENTS</code> set directly</td>
 <td>Diffplane would refuse the list at startup, and a role in another account than declared is a mistake to stop at install time</td>
 </tr>
 <tr>
@@ -382,7 +381,7 @@ is started through the runner cluster's API, authenticated as the launcher role.
 </table></div>
 <hr />
 <h2 id="not-included">Not included</h2>
-<p>Postgres, OPA, Vault, Receptor and the OpenTofu executor. Point the relevant
+<p>Postgres, OPA, Vault, Receptor execution nodes and the OpenTofu executor. Point the relevant
 <code>config</code> values at existing instances. There are no chart dependencies, so nothing is
 installed implicitly. Vault and the cloud secret stores are not configured through the
 environment: register them as backends through the <code>secrets_manager</code> plugin's API.</p>
@@ -390,8 +389,8 @@ environment: register them as backends through the <code>secrets_manager</code> 
 for it is deployment queue depth rather than CPU, so it is left to you. NetworkPolicy
 is worth adding for your environment; the useful rules depend on where Postgres, OPA
 and Vault sit. At minimum, only Diffplane should reach OPA, Receptor and the OpenTofu
-executor: each can change what gets deployed. OPA and the executor also require a
-token (<code>OPA_TOKEN</code>, <code>TERRAFORM_EXECUTOR_TOKEN</code>).</p>
+executor: each can change what gets deployed. Diffplane sends a bearer token to OPA
+(<code>OPA_TOKEN</code>) and to the executor (<code>TERRAFORM_EXECUTOR_TOKEN</code>) when they are set.</p>
 <hr />
 <h2 id="verifying-a-render">Verifying a render</h2>
 <pre><code class="language-bash">scripts/check-chart.sh            # lint, render and every safety guard (as CI runs it)

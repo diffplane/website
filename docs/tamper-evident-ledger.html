@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tamper-Evident Ledger: Diffplane docs</title>
-  <meta name="description" content="How Diffplane makes the audit log and the compliance attestation ledger trustworthy, what that does and does not guarantee, and how to operate it.">
+  <meta name="description" content="How Diffplane protects the audit log and the compliance attestation ledger against undetected changes, what that does and does not guarantee, and how to operate it.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,19 +98,14 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a> / Tamper-Evident Ledger</p>
 <h1 id="tamper-evident-ledger">Tamper-Evident Ledger</h1>
-<p>How Diffplane makes the audit log and the compliance attestation ledger trustworthy, what
-that does and does not guarantee, and how to operate it.</p>
+<p>How Diffplane protects the audit log and the compliance attestation ledger against
+undetected changes, what that does and does not guarantee, and how to operate it.</p>
 <blockquote>
-<p><strong>Scope.</strong> This page covers the audit log and the attestation ledger. The same
-approach now protects the records that <em>grant</em> authority -- approval decisions and
-deployment orders -- and the database itself is locked down so the application
-cannot rewrite any of them. Sections 7 and 8 cover that.</p>
+<p><strong>Scope.</strong> This page covers the audit log and the attestation ledger. The records
+that <em>grant</em> authority -- approval decisions and deployment orders -- are signed too,
+and the database roles keep the application from rewriting any of them. Sections 7
+and 8 cover that; section 12 covers deployment records.</p>
 </blockquote>
-<p>Before this existed, both claimed properties they did not have. The audit log was
-documented as &quot;immutable&quot; while being an ordinary table any database write could
-alter. Attestation &quot;signatures&quot; were unkeyed SHA-256 digests over caller-supplied
-input — reproducible by anyone who could reach the endpoint, and therefore evidence of
-nothing.</p>
 <hr />
 <h2 id="1-two-mechanisms-two-different-jobs">1. Two mechanisms, two different jobs</h2>
 <div class="table-wrap"><table>
@@ -170,11 +165,8 @@ compliance_attestations control_code, attestation_hash, signed_by, signed_at, pa
 <p><code>id</code> is excluded because the database assigns it after hashing; position is already
 fixed by <code>prev_hash</code>.</p>
 <blockquote>
-<p>This scope was a bug once. The first implementation signed only the attestation's
-<code>payload</code> column, so rewriting <code>signed_by</code> changed who the API reported as signer
-while the signature still verified. If you add a column that carries meaning, add it
-to <code>audit_record_payload()</code> or <code>attestation_record_payload()</code> — otherwise it is
-unprotected.</p>
+<p>If you add a column that carries meaning, add it to <code>audit_record_payload()</code> or
+<code>attestation_record_payload()</code>; otherwise it is unprotected.</p>
 </blockquote>
 <h3 id="what-is-not-covered">What is <em>not</em> covered</h3>
 <ul>
@@ -182,8 +174,9 @@ unprotected.</p>
 fingerprints over submitted content. They detect an accidental change to a payload.
 They are not signatures and not attributable. Do not present them as signed
 evidence.</li>
-<li>Rows written before chaining existed have no hash. They are reported as
-<code>records_unchained</code> rather than counted as verified.</li>
+<li>Rows written before chaining existed have no hash. They are not counted as
+verified: the audit log reports them as the difference between <code>records_total</code> and
+<code>records_chained</code>, the attestation ledger as <code>attestations_unchained</code>.</li>
 </ul>
 <hr />
 <h2 id="3-configuration">3. Configuration</h2>
@@ -198,9 +191,10 @@ ATTESTATION_SIGNING_KEY=
 </code></pre>
 <p>prints the private key for <code>ATTESTATION_SIGNING_KEY</code> and the matching public key.
 <strong>Publish the public key</strong> — it is what lets an auditor verify independently.</p>
-<p><code>LEDGER_HMAC_KEY</code> and a governance signing key (section 7) are <strong>required</strong>: the
-application refuses to start without them, and refuses the published development
-values from <code>docker-compose*.yml</code>, in production (<code>core/startup_checks.py</code>; see
+<p><code>LEDGER_HMAC_KEY</code> and a governance signing key (section 7) are <strong>required in
+production</strong>: with <code>DIFFPLANE_ENV=PRODUCTION</code> the application refuses to start without
+them, or with the published development values from <code>docker-compose*.yml</code>
+(<code>core/startup_checks.py</code>; see
 <a href="#10-environments-development-features-and-the-production-lock">Environments</a>). Without
 <code>ATTESTATION_SIGNING_KEY</code>, attestations are recorded but unsigned and a warning is
 logged.</p>
@@ -223,7 +217,7 @@ logged.</p>
 </tr>
 <tr>
 <td>Lose</td>
-<td>Existing chain records can no longer be verified. Attestations signed with a lost private key still verify, as long as its public key stays listed in <code>ATTESTATION_TRUSTED_PUBLIC_KEYS</code></td>
+<td>Existing chain records can no longer be verified. Attestations signed with a lost private key still verify, as long as its public key stays listed in <code>ATTESTATION_TRUSTED_PUBLIC_KEYS</code> or <code>GOVERNANCE_TRUSTED_PUBLIC_KEYS</code></td>
 </tr>
 <tr>
 <td>Trust</td>
@@ -233,7 +227,7 @@ logged.</p>
 </table></div>
 <hr />
 <h2 id="4-verifying">4. Verifying</h2>
-<pre><code class="language-bash"># Audit log (admin): the whole chain, and every signed checkpoint
+<pre><code class="language-bash"># Audit log (admin or auditor): the whole chain, and every signed checkpoint
 curl -s -b cookies.txt localhost:8080/api/audit-log/verify | python3 -m json.tool
 
 # The same, from outside the application -- a scheduled job or an auditor's machine,
@@ -250,9 +244,8 @@ curl -s -b cookies.txt \
   &quot;checkpoints_checked&quot;: 12, &quot;checkpoints_external&quot;: 6,
   &quot;forged_checkpoints&quot;: [], &quot;checkpoint_problems&quot;: [] }
 </code></pre>
-<p>The whole chain is walked, newest records included. (Until December 2026 the
-endpoint stopped after the <em>oldest</em> 5000 records, so recent tampering on a busy
-installation was never examined.)</p>
+<p>The whole chain is walked, newest records included. Without an external checkpoint
+file (<code>AUDIT_ANCHOR_FILE</code>) the response carries a <code>warning</code>.</p>
 <p>Broken:</p>
 <pre><code class="language-json">{ &quot;valid&quot;: false,
   &quot;checked&quot;: 2,
@@ -295,7 +288,7 @@ which implies key compromise.</li>
 </ol>
 <hr />
 <h2 id="6-limits-stated-plainly">6. Limits, stated plainly</h2>
-<p><strong>The chain is detection; the database role is prevention.</strong> The application now
+<p><strong>The chain is detection; the database role is prevention.</strong> The application
 connects as a role that may only <code>SELECT</code> and <code>INSERT</code> on the governance tables, and
 a trigger owned by the schema owner refuses <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> on
 them (section 8). A database superuser can still disable that trigger. What they
@@ -322,10 +315,11 @@ in a maintenance window) delete only records up to and including its head.</li>
 <h2 id="7-governance-signatures-approvals-deployment-orders-checkpoints">7. Governance signatures: approvals, deployment orders, checkpoints</h2>
 <p>The audit log records what happened. Some rows <em>cause</em> things to happen: an
 approval decision counts toward four-eyes, and a <code>pending</code> row in <code>deployments</code> is
-work the worker will run. Before, anyone who could write to the database could
+work the worker will run. Unsigned, anyone who could write to the database could
 insert two approvals and a deployment and the system would act on them.</p>
-<p>These rows are now signed with the <strong>governance key</strong> (<code>core/signer.py</code>) and acted
-on only when the signature verifies against a <em>trusted</em> key:</p>
+<p>These rows are signed with the <strong>governance key</strong> (<code>core/signer.py</code>). When signatures
+are required (always in production, see section 10) they are acted on only when the
+signature verifies against a <em>trusted</em> key:</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -361,7 +355,8 @@ environment and targets, the commit and source project, and -- for changes witho
 deploy settings -- the declared run (<code>payload.deploy</code>). Changing any of them leaves
 earlier approvals behind. The worker also re-checks, for every deployment except a
 rollback, that the change is still approved on the same subject; <code>changes.status</code>
-alone is never enough. Rollbacks, too, run only inside their deployment window.</p>
+alone is never enough. Rollbacks skip that re-check but, when <code>OPA_SERVER</code> is set,
+still run only inside their deployment window.</p>
 <p>Decisions are <strong>append-only</strong>. Changing your mind adds a row; each person's newest
 row per target is the one in force. History is never rewritten.</p>
 <p><strong>Backends.</strong> <code>SIGNER_BACKEND=local</code> signs with <code>GOVERNANCE_SIGNING_KEY</code> (falling
@@ -595,12 +590,12 @@ state it keeps in its own database:</p>
 deployment, the change and exact commit, every approval decision for that commit with
 its signature check, the signed deployment order, the request's origin, what the tool
 did (for OpenTofu, pointers into the state ledger), and a SHA-256 of the log. It is
-the document an auditor asks for, and it is exported as PDF.</p>
+exported as PDF.</p>
 <ul>
 <li><strong>Stored as signed.</strong> <code>body</code> is canonical JSON kept as text, so verification reads
 the exact bytes that were hashed and signed.</li>
-<li><strong>Chained.</strong> <code>record_hash</code> = HMAC(<code>LEDGER_HMAC_KEY</code>) over the previous record's hash
-and the body's SHA-256.</li>
+<li><strong>Chained.</strong> <code>record_hash</code> = HMAC(<code>LEDGER_HMAC_KEY</code>) over the previous record's hash,
+the deployment id and the body's SHA-256.</li>
 <li><strong>Signed.</strong> Ed25519 (governance key, kind <code>deployment_record</code>) over
 <code>{&quot;body_sha256&quot;, &quot;prev_hash&quot;}</code>. Covering <code>prev_hash</code> means a record cannot be moved
 in the chain even by someone holding the HMAC key, and an auditor can check it with
@@ -612,7 +607,8 @@ newest deployment records.</li>
 <li><strong>Checked against live data.</strong> Verification also compares each record with its row
 in <code>deployments</code> (not append-only) and reports edits made there after sealing.</li>
 <li><strong>Not sealed unsigned in production.</strong> If the signer is unavailable, the record is
-sealed by the worker's sweep once it is back, marked <code>sealed_late</code>.</li>
+left unsealed and the worker's sweep seals it once the signer is back. A record
+sealed more than 10 minutes after its deployment ended is marked <code>sealed_late</code>.</li>
 </ul>
 <p>See <a href="help-deployment-ledger.html">Deployment records for audits</a>.</p>
 <h2 id="see-also">See also</h2>

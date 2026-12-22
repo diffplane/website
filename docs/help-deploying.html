@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -99,15 +99,15 @@
   <p class="crumbs"><a href="../docs/">Docs</a> / Deploying an approved change</p>
 <h1 id="deploying-an-approved-change">Deploying an approved change</h1>
 <p><img src="https://diffplane.dev/assets/media/deploy.gif" alt="Deploying an approved OpenTofu change: the plan, a datacenter whose window is closed refused in the dialog, then the other datacenter deployed with its log" loading="lazy" /></p>
-<p>Diffplane runs <strong>exactly what was approved</strong>: the same commit, the same playbook or
-settings, on the environment it was approved for. Nothing about the run can be chosen
-when you click <strong>Deploy</strong>.</p>
+<p>Diffplane runs what was approved: the same commit, the same playbook or settings, on
+an environment the change was approved for. When you click <strong>Deploy</strong> you choose only
+the environment (among the change's targets) and, for repositories deployed per
+datacenter, the datacenter.</p>
 <h2 id="deploying">Deploying</h2>
 <ol>
-<li>Open an approved change and click <strong>Deploy</strong>.</li>
+<li>Open an approved change and click <strong>Deploy Change</strong>.</li>
 <li>The dialog shows the <strong>deploy plan</strong>: the executor (Ansible, Taskfile, OpenTofu or
-Argo CD), its settings, and the commit that will run. The environment is fixed to
-the one the change was approved for.</li>
+Argo CD), its settings, and the commit that will run.</li>
 <li>Confirm. The deployment is queued and its log opens; it refreshes by itself until
 the run ends. The deployment is then listed on the change, with the commit, where
 it ran and who started it.</li>
@@ -115,8 +115,11 @@ it ran and who started it.</li>
 <p>If Diffplane refuses (a closed deployment window, an already deployed commit, missing
 approvals), the dialog says why under the plan, as <strong>Not deployed: ...</strong>, and nothing
 runs. Pick another datacenter or close the dialog.</p>
-<p>Who may deploy is set per repository and environment (by default, editors and
-above). If you are not allowed, the plan says so and <strong>Deploy</strong> is refused.</p>
+<p>Who may deploy is set per repository and environment: a minimum role and, optionally,
+a list of users (by default, editors and above). If you are not allowed, the change
+shows the reason in place of the <strong>Deploy Change</strong> button, and the API refuses (<code>403</code>).</p>
+<p>A change with several targets (for example STAGING then PRODUCTION) deploys a commit
+to a later target only after it was deployed successfully to the target before it.</p>
 <p><strong>Datacenters.</strong> A repository whose deploy settings list <code>datacenters</code> is deployed to
 one datacenter at a time: the dialog asks which, and shows what runs there (its
 Receptor node or OpenTofu executor, inventory, variables). Each datacenter is
@@ -138,22 +141,30 @@ Ansible run when it is submitted, in <code>payload.deploy</code>:</p>
   }
 }
 </code></pre>
-<p>Reviewers approve this together with the change. To run something else, submit a new
-change: if the declaration changes, earlier approvals stop counting.</p>
+<p><code>target_node_id</code> may also be declared. Without <code>inventory</code>, <code>&lt;environment&gt;.ini</code> is
+used. Reviewers approve this together with the change. A deploy request may repeat
+these fields but not differ from them. To run something else, submit a new change: if
+the declaration changes, earlier approvals stop counting.</p>
 <h2 id="checks-when-the-deployment-runs">Checks when the deployment runs</h2>
 <p>The worker checks again before running anything:</p>
 <ul>
 <li>the deployment order is <strong>signed</strong> by Diffplane and unchanged since it was queued;</li>
 <li>the change is still approved for that environment, for the <strong>same commit and
 content</strong>;</li>
-<li>the deployment window (OPA) is still open: a deployment queued just before a
-window closes does not start after it.</li>
+<li>the deployment window (OPA, when <code>OPA_SERVER</code> is configured) is still open: a
+deployment queued just before a window closes does not start after it.</li>
 </ul>
+<p>Rollbacks skip the approval check, but their order must still be signed and they
+still run only inside the deployment window.</p>
 <p>If any check fails, the deployment fails with the reason and the audit log records
 it. A row inserted directly into the database never runs (in production; see
 <a href="help-development-mode.html">Development mode</a>).</p>
 <h2 id="rolling-back">Rolling back</h2>
-<p><strong>Roll Back</strong> on a change re-runs the settings of its previous successful deployment.
+<p><strong>Roll Back</strong> on a change of a repository with deploy settings re-runs the previous
+successful deployment before the latest one: its commit and recorded settings. For a
+change deployed through <code>payload.deploy</code>, it runs the <code>rollback.yml</code> playbook with
+<code>rollback_target</code> set to the last successful deployment. Rolling back needs the same
+deploy permission as deploying.
 A change deployed to more than one datacenter has one button per datacenter
 (<strong>Roll Back dc1</strong>, <strong>Roll Back dc2</strong>), and each rolls back only that datacenter.
 Afterwards the earlier commit is what is live, so the rolled-back commit may be
@@ -174,7 +185,7 @@ deployed twice to the same place.</p>
 </tr>
 <tr>
 <td><code>... has deploy settings; remove ... from the request.</code></td>
-<td>The repository's settings decide what runs; the request may only name the environment</td>
+<td>The repository's settings decide what runs; the request may only name the environment and datacenter</td>
 </tr>
 <tr>
 <td><code>... has no deploy settings, so the change must declare what it runs: payload.deploy = ...</code></td>
@@ -193,7 +204,7 @@ deployed twice to the same place.</p>
 <td>The change has no commit to deploy</td>
 </tr>
 <tr>
-<td>Blocked by the deployment window</td>
+<td><code>Deployment window block: ...</code></td>
 <td>A policy forbids deploying to this environment (and datacenter, for this tool) now</td>
 </tr>
 <tr>
@@ -201,7 +212,7 @@ deployed twice to the same place.</p>
 <td>The repository is deployed per datacenter; choose one</td>
 </tr>
 <tr>
-<td><code>Deployment ... is already pending/running; wait for it to finish.</code></td>
+<td><code>Deployment ... of ... to ... is already pending; wait for it to finish.</code> (or <code>running</code>)</td>
 <td>One deployment of a change per environment and datacenter at a time</td>
 </tr>
 <tr>

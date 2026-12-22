@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GitLab CI/CD Integration Example: Diffplane docs</title>
-  <meta name="description" content="This example demonstrates setting up GitLab CI/CD integration with Diffplane for a production deployment workflow.">
+  <meta name="description" content="This example sets up the gitlab_cicd plugin to record one project&#x27;s pipelines in Diffplane, with an approval status per pipeline.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item active" aria-current="page" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -99,31 +99,40 @@
   <p class="crumbs"><a href="../docs/">Docs</a> / GitLab CI/CD Integration Example</p>
 <h1 id="gitlab-cicd-integration-example">GitLab CI/CD Integration Example</h1>
 <h2 id="complete-setup-example">Complete Setup Example</h2>
-<p>This example demonstrates setting up GitLab CI/CD integration with Diffplane for a production deployment workflow.</p>
+<p>This example sets up the <code>gitlab_cicd</code> plugin to record one project's pipelines in
+Diffplane, with an approval status per pipeline.</p>
+<p>The pipeline approval status is a record in Diffplane only. GitLab is not told about
+it, no pipeline or job waits for it, and it never counts toward a Change's approvals.
+To make a GitLab deploy job depend on Diffplane's approval of the commit, use
+<code>POST /api/ci/gitlab/deployments</code>: see
+<a href="example-gitlab-ci-datacenters.html">gitlab-ci-datacenters</a>.</p>
 <h2 id="scenario">Scenario</h2>
 <p><strong>Organization</strong>: AcmeCorp<br />
 <strong>GitLab Instance</strong>: <a href="https://gitlab.com">https://gitlab.com</a><br />
 <strong>Project</strong>: <code>acmecorp/infrastructure</code> (Project ID: 12345)<br />
-<strong>Deployment Model</strong>: Requires approval for <code>main</code> branch deployments<br />
-<strong>Auto-approve</strong>: Development branches (<code>develop</code>, <code>staging</code>)</p>
+<strong>Pipeline status</strong>: <code>pending</code> for pipelines on <code>main</code><br />
+<strong>Auto-approve</strong>: <code>develop</code>, <code>staging</code> and <code>feature/</code> branches</p>
+<p>All calls below need a signed-in user: log in with
+<code>curl -c cookies.txt -F username=... -F password=... http://localhost:8080/login</code> and
+pass <code>-b cookies.txt</code>, or send a Keycloak bearer token.</p>
 <h2 id="step-1-create-gitlab-access-token">Step 1: Create GitLab Access Token</h2>
 <ol>
 <li>Login to GitLab</li>
-<li>Go to <strong>User Settings → Access Tokens</strong></li>
+<li>Go to <strong>User Settings → Access Tokens</strong> (or a project access token)</li>
 <li>Create token:
 <ul>
 <li>Name: <code>diffplane-integration</code></li>
-<li>Scopes: <code>api</code>, <code>read_repository</code></li>
+<li>Scopes: <code>read_api</code> (Diffplane only reads from GitLab)</li>
 <li>Expiration: 90 days (set reminder to rotate)</li>
 </ul>
 </li>
 <li>Copy token: <code>glpat-xyz123abc456...</code></li>
 </ol>
 <h2 id="step-2-configure-diffplane-connection">Step 2: Configure Diffplane Connection</h2>
-<pre><code class="language-bash"># Create GitLab connection
+<pre><code class="language-bash"># Create GitLab connection (admin)
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/connections \
   -H &quot;Content-Type: application/json&quot; \
-  -H &quot;Cookie: session=your-session-cookie&quot; \
+  -b cookies.txt \
   -d '{
     &quot;connection_name&quot;: &quot;gitlab-production&quot;,
     &quot;gitlab_url&quot;: &quot;https://gitlab.com&quot;,
@@ -137,40 +146,39 @@ curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/connections \
   &quot;connection_name&quot;: &quot;gitlab-production&quot;,
   &quot;gitlab_url&quot;: &quot;https://gitlab.com&quot;,
   &quot;is_active&quot;: true,
-  &quot;created_at&quot;: &quot;2026-05-27T10:00:00Z&quot;
+  &quot;connection_metadata&quot;: {},
+  &quot;created_at&quot;: &quot;2026-05-27T10:00:00&quot;,
+  &quot;updated_at&quot;: &quot;2026-05-27T10:00:00&quot;
 }
 </code></pre>
-<h2 id="step-3-add-project-with-approval-gate">Step 3: Add Project with Approval Gate</h2>
-<pre><code class="language-bash"># Add project to monitor
+<h2 id="step-3-add-project">Step 3: Add Project</h2>
+<p>Name, path, URL and default branch are read from GitLab.</p>
+<pre><code class="language-bash"># Add project to monitor (editor)
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects \
   -H &quot;Content-Type: application/json&quot; \
-  -H &quot;Cookie: session=your-session-cookie&quot; \
+  -b cookies.txt \
   -d '{
     &quot;connection_id&quot;: 1,
-    &quot;project_id&quot;: 12345,
-    &quot;project_name&quot;: &quot;infrastructure&quot;,
-    &quot;project_path&quot;: &quot;acmecorp/infrastructure&quot;,
-    &quot;web_url&quot;: &quot;https://gitlab.com/acmecorp/infrastructure&quot;,
-    &quot;default_branch&quot;: &quot;main&quot;,
+    &quot;project&quot;: &quot;acmecorp/infrastructure&quot;,
     &quot;require_approval&quot;: true,
-    &quot;auto_approve_patterns&quot;: [
-      &quot;develop&quot;,
-      &quot;staging&quot;,
-      &quot;feature/*&quot;
-    ]
+    &quot;auto_approve_patterns&quot;: [&quot;develop&quot;, &quot;staging&quot;, &quot;feature/&quot;]
   }'
 
-# Response:
+# Response (abridged):
 {
   &quot;id&quot;: 1,
   &quot;connection_id&quot;: 1,
   &quot;project_id&quot;: 12345,
   &quot;project_name&quot;: &quot;infrastructure&quot;,
+  &quot;project_path&quot;: &quot;acmecorp/infrastructure&quot;,
+  &quot;default_branch&quot;: &quot;main&quot;,
   &quot;require_approval&quot;: true,
-  &quot;auto_approve_patterns&quot;: [&quot;develop&quot;, &quot;staging&quot;, &quot;feature/*&quot;],
-  &quot;created_at&quot;: &quot;2026-05-27T10:05:00Z&quot;
+  &quot;auto_approve_patterns&quot;: [&quot;develop&quot;, &quot;staging&quot;, &quot;feature/&quot;],
+  &quot;created_at&quot;: &quot;2026-05-27T10:05:00&quot;
 }
 </code></pre>
+<p>Patterns match a ref equal to them or starting with them; they are not globs
+(<code>feature/</code> matches <code>feature/x</code>, <code>feature/*</code> does not).</p>
 <h2 id="step-4-configure-gitlab-webhook">Step 4: Configure GitLab Webhook</h2>
 <h3 id="in-gitlab-ui">In GitLab UI:</h3>
 <ol>
@@ -179,21 +187,18 @@ curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects \
 <ul>
 <li><strong>URL</strong>: <code>https://diffplane.acmecorp.com/api/plugins/gitlab_cicd/webhook</code></li>
 <li><strong>Secret token</strong>: <code>super-secret-webhook-token-12345</code></li>
-<li><strong>Trigger events</strong>:
-<ul>
-<li>✅ Push events</li>
-<li>✅ Pipeline events</li>
-<li>✅ Job events</li>
-</ul>
-</li>
-<li><strong>SSL verification</strong>: ✅ Enable (if using HTTPS)</li>
+<li><strong>Trigger events</strong>: Pipeline events, Job events (Push and Merge request events
+are used by the release sync)</li>
+<li><strong>SSL verification</strong>: enable (if using HTTPS)</li>
 </ul>
 </li>
 <li>Click <strong>Add webhook</strong></li>
-<li><strong>Test</strong> → Pipeline events (should return 200)</li>
+<li><strong>Test</strong> → Pipeline events. 200: accepted. 401: the token did not match. 409: the
+replay check refused it (the same payload again within 24 hours, or a pipeline
+whose <code>created_at</code> is more than 24 hours old).</li>
 </ol>
 <h3 id="webhook-payload-example">Webhook Payload Example</h3>
-<p>When pipeline is triggered, GitLab sends:</p>
+<p>Fields of GitLab's pipeline event that Diffplane reads:</p>
 <pre><code class="language-json">{
   &quot;object_kind&quot;: &quot;pipeline&quot;,
   &quot;object_attributes&quot;: {
@@ -202,165 +207,50 @@ curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects \
     &quot;ref&quot;: &quot;main&quot;,
     &quot;sha&quot;: &quot;abc123def456&quot;,
     &quot;status&quot;: &quot;running&quot;,
+    &quot;source&quot;: &quot;push&quot;,
     &quot;created_at&quot;: &quot;2026-05-27T10:10:00Z&quot;,
     &quot;started_at&quot;: &quot;2026-05-27T10:10:30Z&quot;
   },
   &quot;project&quot;: {
     &quot;id&quot;: 12345,
-    &quot;name&quot;: &quot;infrastructure&quot;,
-    &quot;path_with_namespace&quot;: &quot;acmecorp/infrastructure&quot;
+    &quot;path_with_namespace&quot;: &quot;acmecorp/infrastructure&quot;,
+    &quot;web_url&quot;: &quot;https://gitlab.com/acmecorp/infrastructure&quot;
   },
   &quot;user&quot;: {
-    &quot;username&quot;: &quot;alice&quot;,
-    &quot;email&quot;: &quot;alice@acmecorp.com&quot;
+    &quot;username&quot;: &quot;alice&quot;
   }
 }
 </code></pre>
 <h2 id="step-5-gitlab-ci-configuration">Step 5: GitLab CI Configuration</h2>
-<h3 id="gitlab-ciyml-with-approval-gate"><code>.gitlab-ci.yml</code> with Approval Gate</h3>
-<pre><code class="language-yaml"># .gitlab-ci.yml
-stages:
-  - build
-  - test
-  - deploy
-  - wait-approval
-  - apply
-
-variables:
-  DIFFPLANE_URL: &quot;https://diffplane.acmecorp.com&quot;
-  DIFFPLANE_PLUGIN: &quot;gitlab_cicd&quot;
-
-build:
-  stage: build
-  script:
-    - echo &quot;Building application...&quot;
-    - docker build -t myapp:$CI_COMMIT_SHA .
-  only:
-    - branches
-
-test:
-  stage: test
-  script:
-    - echo &quot;Running tests...&quot;
-    - pytest tests/
-  only:
-    - branches
-
-deploy-staging:
-  stage: deploy
-  script:
-    - echo &quot;Deploying to staging...&quot;
-    - kubectl apply -f k8s/staging/
-  only:
-    - develop
-    - staging
-  environment:
-    name: staging
-
-# Wait for Diffplane approval (main branch only)
-wait-approval:
-  stage: wait-approval
-  script:
-    - |
-      echo &quot;Waiting for Diffplane approval...&quot;
-      PIPELINE_ID=$CI_PIPELINE_ID
-      PROJECT_ID=$CI_PROJECT_ID
-      
-      # Poll Diffplane for approval status
-      MAX_WAIT=3600  # 1 hour timeout
-      ELAPSED=0
-      INTERVAL=30
-      
-      while [ $ELAPSED -lt $MAX_WAIT ]; do
-        # Query Diffplane API
-        STATUS=$(curl -s &quot;$DIFFPLANE_URL/api/plugins/$DIFFPLANE_PLUGIN/pipelines?pipeline_id=$PIPELINE_ID&quot; \
-          | jq -r '.[0].approval_status')
-        
-        echo &quot;Approval status: $STATUS&quot;
-        
-        if [ &quot;$STATUS&quot; = &quot;approved&quot; ]; then
-          echo &quot;✅ Pipeline approved! Proceeding with deployment.&quot;
-          exit 0
-        elif [ &quot;$STATUS&quot; = &quot;rejected&quot; ]; then
-          echo &quot;❌ Pipeline rejected by Diffplane.&quot;
-          exit 1
-        fi
-        
-        echo &quot;Waiting for approval... (${ELAPSED}s elapsed)&quot;
-        sleep $INTERVAL
-        ELAPSED=$((ELAPSED + INTERVAL))
-      done
-      
-      echo &quot;⏱️ Timeout waiting for approval&quot;
-      exit 1
-  only:
-    - main
-  allow_failure: false
-
-# Production deployment (after approval)
-deploy-production:
-  stage: apply
-  script:
-    - echo &quot;Deploying to production...&quot;
-    - kubectl apply -f k8s/production/
-    - echo &quot;✅ Production deployment complete&quot;
-  only:
-    - main
-  environment:
-    name: production
-  when: on_success
-  needs:
-    - wait-approval
-</code></pre>
+<p>No change to <code>.gitlab-ci.yml</code> is needed to record pipelines: the webhook is enough.</p>
 <h2 id="step-6-workflow-in-action">Step 6: Workflow in Action</h2>
 <h3 id="scenario-a-developer-pushes-to-develop-branch">Scenario A: Developer pushes to <code>develop</code> branch</h3>
 <ol>
 <li><strong>Push</strong>: Alice pushes commit to <code>develop</code></li>
-<li><strong>GitLab</strong>: Pipeline starts automatically</li>
-<li><strong>Diffplane</strong>:
-<ul>
-<li>Receives webhook</li>
-<li>Checks branch: <code>develop</code></li>
-<li>Matches <code>auto_approve_patterns</code></li>
-<li><strong>Auto-approves</strong> ✅</li>
-</ul>
-</li>
-<li><strong>GitLab</strong>: Pipeline completes successfully</li>
-<li><strong>Result</strong>: Deployed to staging</li>
+<li><strong>GitLab</strong>: Pipeline starts</li>
+<li><strong>Diffplane</strong>: receives the pipeline event, records the pipeline; <code>develop</code> matches
+a pattern, so <code>approval_status</code> is <code>approved</code></li>
+<li>Later events for the same pipeline update its status and jobs</li>
 </ol>
 <h3 id="scenario-b-developer-pushes-to-main-branch">Scenario B: Developer pushes to <code>main</code> branch</h3>
 <ol>
 <li><strong>Push</strong>: Bob pushes commit to <code>main</code></li>
-<li><strong>GitLab</strong>: Pipeline starts</li>
-<li><strong>Diffplane</strong>:
-<ul>
-<li>Receives webhook</li>
-<li>Checks branch: <code>main</code></li>
-<li>Does NOT match auto-approve patterns</li>
-<li>Sets <code>approval_status = &quot;pending&quot;</code> ⏳</li>
-</ul>
-</li>
-<li><strong>GitLab</strong>: Pipeline reaches <code>wait-approval</code> stage and <strong>waits</strong></li>
-<li><strong>Approver</strong>: Carol reviews in Diffplane UI</li>
-<li><strong>Approval</strong>: Carol approves with comment: &quot;CHANGE-1234 approved&quot;</li>
-<li><strong>GitLab</strong>: <code>wait-approval</code> job detects approval and succeeds</li>
-<li><strong>Deployment</strong>: Production deployment proceeds</li>
-<li><strong>Result</strong>: Deployed to production ✅</li>
+<li><strong>GitLab</strong>: Pipeline starts and runs as defined in <code>.gitlab-ci.yml</code></li>
+<li><strong>Diffplane</strong>: records the pipeline; <code>main</code> matches no pattern, so
+<code>approval_status</code> is <code>pending</code></li>
+<li><strong>Reviewer</strong>: Carol marks it approved in Diffplane with a comment. This is stored
+on the pipeline record and in the audit log; the GitLab pipeline is not affected.</li>
 </ol>
-<h3 id="scenario-c-approval-rejected">Scenario C: Approval rejected</h3>
+<h3 id="scenario-c-marked-rejected">Scenario C: Marked rejected</h3>
 <ol>
-<li>Pipeline reaches approval gate</li>
-<li>Security team reviews and finds vulnerability</li>
-<li><strong>Rejection</strong>: Dave rejects with comment: &quot;Critical CVE detected&quot;</li>
-<li><strong>GitLab</strong>: <code>wait-approval</code> job fails</li>
-<li><strong>Result</strong>: Production deployment <strong>blocked</strong> 🚫</li>
+<li>Dave marks the pending pipeline rejected with comment &quot;Critical CVE detected&quot;</li>
+<li>The status becomes <code>rejected</code>. The GitLab pipeline is not affected.</li>
 </ol>
 <h2 id="step-7-monitoring-and-management">Step 7: Monitoring and Management</h2>
-<h3 id="view-pending-approvals">View Pending Approvals</h3>
-<pre><code class="language-bash"># Get all pipelines waiting for approval
-curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines?approval_status=pending
+<h3 id="view-pending-pipelines">View Pending Pipelines</h3>
+<pre><code class="language-bash">curl -b cookies.txt &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?approval_status=pending&quot;
 
-# Response:
+# Response (abridged):
 [
   {
     &quot;id&quot;: 42,
@@ -373,163 +263,106 @@ curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines?approval_status=pen
     &quot;approval_required&quot;: true,
     &quot;approval_status&quot;: &quot;pending&quot;,
     &quot;web_url&quot;: &quot;https://gitlab.com/acmecorp/infrastructure/-/pipelines/98765&quot;,
-    &quot;created_at&quot;: &quot;2026-05-27T10:10:00Z&quot;
+    &quot;created_at&quot;: &quot;2026-05-27T10:10:00&quot;
   }
 ]
 </code></pre>
+<p><code>id</code> is Diffplane's record id; <code>pipeline_id</code> is GitLab's.</p>
 <h3 id="approve-pipeline">Approve Pipeline</h3>
-<pre><code class="language-bash"># Approve the pending pipeline
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/42/approve \
+<pre><code class="language-bash">curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/42/approve \
   -H &quot;Content-Type: application/json&quot; \
-  -H &quot;Cookie: session=your-session-cookie&quot; \
+  -b cookies.txt \
   -d '{
     &quot;approved&quot;: true,
-    &quot;comment&quot;: &quot;CHANGE-1234: Approved for production deployment. Change window: 2026-05-27 14:00-16:00 UTC.&quot;
+    &quot;comment&quot;: &quot;CHANGE-1234 reviewed&quot;
   }'
 
-# Response:
+# Response (abridged):
 {
   &quot;id&quot;: 42,
   &quot;approval_status&quot;: &quot;approved&quot;,
   &quot;approved_by&quot;: &quot;carol&quot;,
-  &quot;approved_at&quot;: &quot;2026-05-27T10:15:00Z&quot;,
-  &quot;approval_comment&quot;: &quot;CHANGE-1234: Approved for production deployment...&quot;
+  &quot;approved_at&quot;: &quot;2026-05-27T10:15:00&quot;,
+  &quot;approval_comment&quot;: &quot;CHANGE-1234 reviewed&quot;
 }
 </code></pre>
 <h3 id="reject-pipeline">Reject Pipeline</h3>
-<pre><code class="language-bash"># Reject the pending pipeline
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/42/approve \
+<pre><code class="language-bash">curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/42/approve \
   -H &quot;Content-Type: application/json&quot; \
-  -H &quot;Cookie: session=your-session-cookie&quot; \
+  -b cookies.txt \
   -d '{
     &quot;approved&quot;: false,
-    &quot;comment&quot;: &quot;Security scan failed: CVE-2026-1234 detected in dependencies. Please update and resubmit.&quot;
+    &quot;comment&quot;: &quot;Security scan failed: CVE-2026-1234 detected in dependencies.&quot;
   }'
 </code></pre>
+<p>Only <code>pending</code> pipelines can be approved or rejected; anything else answers 400.</p>
 <h3 id="view-pipeline-history">View Pipeline History</h3>
-<pre><code class="language-bash"># View all pipelines for a project
-curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?project_id=1&amp;limit=20&quot;
+<pre><code class="language-bash"># Pipelines of a project (Diffplane project id)
+curl -b cookies.txt &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?project_id=1&amp;limit=20&quot;
 
-# View pipeline jobs
-curl http://localhost:8080/api/plugins/gitlab_cicd/pipelines/42/jobs
+# Jobs of a pipeline
+curl -b cookies.txt http://localhost:8080/api/plugins/gitlab_cicd/pipelines/42/jobs
 </code></pre>
 <h2 id="step-8-advanced-configuration">Step 8: Advanced Configuration</h2>
-<h3 id="multiple-environments">Multiple Environments</h3>
-<pre><code class="language-bash"># Production project (strict approval)
+<h3 id="per-project-settings">Per-project settings</h3>
+<pre><code class="language-bash"># Every pipeline pending
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects \
-  -H &quot;Content-Type: application/json&quot; \
+  -H &quot;Content-Type: application/json&quot; -b cookies.txt \
   -d '{
     &quot;connection_id&quot;: 1,
-    &quot;project_id&quot;: 12345,
-    &quot;project_name&quot;: &quot;production-infrastructure&quot;,
+    &quot;project&quot;: &quot;acmecorp/production-infrastructure&quot;,
     &quot;require_approval&quot;: true,
     &quot;auto_approve_patterns&quot;: []
   }'
 
-# Staging project (auto-approve all)
+# No approval status (every pipeline not_required)
 curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects \
-  -H &quot;Content-Type: application/json&quot; \
+  -H &quot;Content-Type: application/json&quot; -b cookies.txt \
   -d '{
     &quot;connection_id&quot;: 1,
-    &quot;project_id&quot;: 67890,
-    &quot;project_name&quot;: &quot;staging-infrastructure&quot;,
+    &quot;project&quot;: &quot;acmecorp/staging-infrastructure&quot;,
     &quot;require_approval&quot;: false
   }'
 </code></pre>
-<h3 id="branch-based-approval-patterns">Branch-Based Approval Patterns</h3>
+<h3 id="branch-patterns">Branch Patterns</h3>
 <pre><code class="language-json">{
-  &quot;auto_approve_patterns&quot;: [
-    &quot;develop&quot;,              // Exact match
-    &quot;staging&quot;,              // Exact match
-    &quot;feature/*&quot;,            // Wildcard
-    &quot;hotfix/*&quot;,            // Wildcard
-    &quot;release/v*&quot;           // Wildcard
-  ]
+  &quot;auto_approve_patterns&quot;: [&quot;develop&quot;, &quot;staging&quot;, &quot;feature/&quot;, &quot;hotfix/&quot;, &quot;release/v&quot;]
 }
 </code></pre>
+<p>Each entry matches a ref equal to it or starting with it.</p>
 <h2 id="troubleshooting">Troubleshooting</h2>
 <h3 id="webhook-not-firing">Webhook Not Firing</h3>
 <pre><code class="language-bash"># Check webhook in GitLab
-# Project → Settings → Webhooks → Edit → Recent Deliveries
+# Project → Settings → Webhooks → Edit → Recent events
 
 # If failing, check:
-# 1. URL is publicly accessible
+# 1. URL is reachable from GitLab
 # 2. SSL certificate is valid
-# 3. Secret token matches
+# 3. Secret token matches (401 otherwise)
 </code></pre>
-<h3 id="pipeline-stuck-waiting">Pipeline Stuck Waiting</h3>
-<pre><code class="language-bash"># Check approval status
-curl &quot;http://localhost:8080/api/plugins/gitlab_cicd/pipelines?pipeline_id=98765&quot;
-
-# If not found, manually sync
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/projects/1/sync
+<h3 id="pipeline-missing">Pipeline Missing</h3>
+<pre><code class="language-bash"># Pull recent pipelines from GitLab
+curl -X POST -b cookies.txt http://localhost:8080/api/plugins/gitlab_cicd/projects/1/sync
 </code></pre>
-<h3 id="manual-intervention">Manual Intervention</h3>
-<pre><code class="language-bash"># If webhook missed, manually refresh pipeline
-curl -X POST http://localhost:8080/api/plugins/gitlab_cicd/pipelines/42/refresh
-</code></pre>
-<h2 id="best-practices">Best Practices</h2>
-<ol>
-<li><strong>Use webhook secrets</strong> for security</li>
-<li><strong>Set reasonable timeouts</strong> in wait-approval jobs (e.g., 1 hour)</li>
-<li><strong>Implement retry logic</strong> for API calls</li>
-<li><strong>Monitor approval queue</strong> regularly</li>
-<li><strong>Rotate GitLab tokens</strong> every 90 days</li>
-<li><strong>Use auto-approve patterns</strong> for non-production branches</li>
-<li><strong>Document approval criteria</strong> in comments</li>
-<li><strong>Link to change tickets</strong> (e.g., JIRA, ServiceNow)</li>
-</ol>
-<h2 id="integration-with-other-diffplane-features">Integration with Other Diffplane Features</h2>
-<h3 id="link-to-change-records">Link to Change Records</h3>
-<pre><code class="language-bash"># Create change record with GitLab pipeline reference
-curl -X POST http://localhost:8080/api/changes \
-  -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;change_type&quot;: &quot;deployment&quot;,
-    &quot;risk_level&quot;: &quot;high&quot;,
-    &quot;description&quot;: &quot;Production deployment via GitLab&quot;,
-    &quot;metadata&quot;: {
-      &quot;gitlab_pipeline_id&quot;: 98765,
-      &quot;gitlab_pipeline_url&quot;: &quot;https://gitlab.com/acmecorp/infrastructure/-/pipelines/98765&quot;,
-      &quot;approval_id&quot;: 42
-    }
-  }'
-</code></pre>
-<h3 id="trigger-argocd-sync-after-approval">Trigger ArgoCD Sync After Approval</h3>
-<pre><code class="language-yaml"># In .gitlab-ci.yml after approval
-deploy-argocd:
-  stage: apply
-  script:
-    - |
-      curl -X POST &quot;$DIFFPLANE_URL/api/plugins/argocd/applications/myapp/sync&quot;
-  only:
-    - main
-  needs:
-    - wait-approval
+<h3 id="stale-status">Stale Status</h3>
+<pre><code class="language-bash"># Re-read one pipeline and its jobs from GitLab
+curl -X POST -b cookies.txt http://localhost:8080/api/plugins/gitlab_cicd/pipelines/42/refresh
 </code></pre>
 <h2 id="metrics-and-reporting">Metrics and Reporting</h2>
-<h3 id="approval-metrics">Approval Metrics</h3>
-<pre><code class="language-bash"># Average approval time
+<pre><code class="language-sql">-- Average seconds between Diffplane recording a pipeline and its approval
 SELECT AVG(EXTRACT(EPOCH FROM (approved_at - created_at)))
 FROM gitlab_pipelines
-WHERE approval_status = 'approved';
+WHERE approval_status = 'approved' AND approved_at IS NOT NULL;
 
-# Approval rate
-SELECT 
+-- Pipelines per approval status
+SELECT
   approval_status,
   COUNT(*) as count
 FROM gitlab_pipelines
 WHERE approval_required = true
 GROUP BY approval_status;
 </code></pre>
-<h2 id="summary">Summary</h2>
-<p>This integration provides:</p>
-<p>✅ <strong>Pre-deployment visibility</strong> - See all CI/CD activity<br />
-✅ <strong>Governance</strong> - Control production deployments<br />
-✅ <strong>Audit trail</strong> - Track who approved what and when<br />
-✅ <strong>Automation</strong> - Auto-approve low-risk changes<br />
-✅ <strong>Flexibility</strong> - Configure per project/branch</p>
-<p>The GitLab integration fills the gap between CI/CD execution and deployment governance, ensuring changes are reviewed before reaching production.</p>
+<p>Auto-approved pipelines have no <code>approved_at</code>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/examples/gitlab-cicd-example.md">examples/gitlab-cicd-example.md</a></p>
 </main>

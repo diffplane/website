@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Example OpenTofu Configuration: Diffplane docs</title>
-  <meta name="description" content="This directory contains example OpenTofu configurations for testing the OpenTofu Executor plugin.">
+  <title>Example OpenTofu executor: Diffplane docs</title>
+  <meta name="description" content="terraform_server.py is an HTTP executor for OpenTofu (or Terraform) that Diffplane calls for Terraform deployments (services/executors.py) and through the terraform_executor plugin">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item active" aria-current="page" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item active" aria-current="page" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -96,16 +96,33 @@
 <a class="side-item" href="releasing.html">Releasing Diffplane</a>
 </nav>
 <main class="doc">
-  <p class="crumbs"><a href="../docs/">Docs</a> / Example OpenTofu Configuration</p>
-<h1 id="example-opentofu-configuration">Example OpenTofu Configuration</h1>
-<p>This directory contains example OpenTofu configurations for testing the OpenTofu Executor plugin.</p>
+  <p class="crumbs"><a href="../docs/">Docs</a> / Example OpenTofu executor</p>
+<h1 id="example-opentofu-executor">Example OpenTofu executor</h1>
+<p><code>terraform_server.py</code> is an HTTP executor for OpenTofu (or Terraform) that Diffplane
+calls for Terraform deployments (<code>services/executors.py</code>) and through the
+<code>terraform_executor</code> plugin. <code>main.tf</code> is a small configuration (one <code>local_file</code>).</p>
 <h2 id="contents">Contents</h2>
 <ul>
-<li><code>main.tf</code> - Simple example configuration</li>
-<li><code>variables.tf</code> - Variable definitions</li>
+<li><code>terraform_server.py</code> - the executor: listens on port 8080</li>
+<li><code>main.tf</code> - example configuration, used when a request carries no source archive</li>
 </ul>
 <h2 id="usage">Usage</h2>
-<p>The OpenTofu executor will mount this directory and execute OpenTofu commands within it.</p>
+<p><code>POST /execute</code> takes <code>command</code> (<code>plan</code>, <code>apply</code>, <code>destroy</code> or <code>drift</code>; anything else
+gets <code>400</code>), <code>working_dir</code>, <code>workspace</code>, <code>variables</code> and optionally <code>archive_b64</code>,
+<code>backend</code> and <code>idempotency_key</code>:</p>
+<ul>
+<li>With <code>archive_b64</code> (the repository at the approved commit, sent by Diffplane), the
+executor unpacks it into a private temporary directory and runs in <code>working_dir</code>.
+Without it, it copies the configuration from <code>/terraform</code> and runs that.</li>
+<li><code>variables</code> are written to <code>diffplane.auto.tfvars.json</code>.</li>
+<li>With <code>backend</code> (type <code>http</code>), an override file points the configuration at
+Diffplane's state backend; see <a href="tfstate-backend.html#deployments">Terraform state backend</a>.</li>
+<li>It runs <code>init</code>, then <code>workspace select -or-create</code> when a <code>workspace</code> is given and
+no <code>backend</code>, then the command (<code>apply</code> and <code>destroy</code> with <code>-auto-approve</code>).</li>
+</ul>
+<p>The binary is <code>tofu</code> if installed, else <code>terraform</code>; <code>TF_BINARY</code> overrides it.
+<code>TF_EXECUTOR_ID</code> (default <code>terraform-executor-01</code>) names the executor in its health
+response.</p>
 <h2 id="executor-authentication">Executor authentication</h2>
 <p><code>terraform_server.py</code> runs <code>tofu apply</code>/<code>destroy</code> for whoever calls it, so it
 requires a shared bearer token:</p>
@@ -140,8 +157,9 @@ requires a shared bearer token:</p>
 </tr>
 </tbody>
 </table></div>
-<p><code>GET /healthz</code> stays unauthenticated so container health checks work; it reports only
-status and executor ID.</p>
+<p><code>GET /healthz</code> stays unauthenticated so container health checks work; it reports
+status, executor ID, whether c3x is installed (and its version), and the executor's
+capabilities.</p>
 <p>Generate a token with e.g. <code>python3 -c 'import secrets; print(secrets.token_urlsafe(32))'</code>.</p>
 <p>The executor never passes <code>EXECUTOR_TOKEN</code> to the <code>tofu</code> it runs: the code it plans
 could otherwise read the token and send this executor, or any other with the same
@@ -184,14 +202,18 @@ address so that both workers reach the same one.</li>
 </ul>
 <h2 id="approval-gate">Approval gate</h2>
 <p>Through the <code>terraform_executor</code> plugin (<code>POST /api/plugins/terraform_executor/execute</code>),
-read-only commands (<code>plan</code>, <code>validate</code>, <code>show</code>, <code>output</code>) need the editor role. Any
-other command (<code>apply</code>, <code>destroy</code>, <code>import</code>, ...) needs <code>change_id</code> of a change that
-is approved for the targeted environment (<code>environment</code>, default the change's own),
-must pass the OPA deployment window (fail-closed: an unreachable OPA or a decision
-without <code>allow: true</code> refuses it), and is audited whether allowed or refused, with
-<code>triggered_by</code> recorded. The call goes to the registered executor's <code>address</code>.
-Variable values are sent to the executor but not stored or returned; executions show
-only <code>variable_names</code>.</p>
+every call needs the editor role. Read-only commands (<code>plan</code>, <code>validate</code>, <code>show</code>,
+<code>output</code>) need nothing more. Any other command (<code>apply</code>, <code>destroy</code>, <code>import</code>, ...)
+needs <code>change_id</code> of a change that is approved for the targeted environment
+(<code>environment</code>, default the change's own), must pass the OPA deployment window
+(fail-closed unless <code>OPA_FAIL_OPEN=true</code>: an unreachable OPA or a decision without
+<code>allow: true</code> refuses it), and is audited whether allowed or refused, with
+<code>triggered_by</code> recorded. For such a command the workspace and variables come from
+the repository's Terraform deploy settings; a request that sets different ones is
+refused with <code>400</code>. The call goes to the registered executor's <code>address</code>. Variable
+values are sent to the executor but not stored or returned; executions show only
+<code>variable_names</code>. This example executor accepts only <code>plan</code>, <code>apply</code>, <code>destroy</code> and
+<code>drift</code>.</p>
 
   <p class="source">Source: <a href="https://github.com/diffplane/diffplane/blob/main/examples/terraform/README.md">examples/terraform/README.md</a></p>
 </main>
