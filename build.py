@@ -55,6 +55,13 @@ EXCLUDE = [
 
 # Index sections, in order. A file goes to the first section with a matching glob;
 # inside a section, files follow the order of the globs, then alphabetically by title.
+# Shorter labels for the sidebar only; the pages keep their own titles.
+NAV_LABELS = {
+    "docs/product_manual_and_dev_guide.md": "Quick Start",
+    "docs/project_architecture_and_feature_matrix.md": "Architecture & Feature Matrix",
+    "deploy/helm/diffplane/README.md": "Helm Chart",
+}
+
 SECTIONS = [
     ("Getting started", [
         "docs/FEATURE_COMPARISON.md",
@@ -255,7 +262,14 @@ class Site:
         walk(tokens)
         body = self.md.renderer.render(tokens, self.md.options, {})
         # Wide tables scroll instead of breaking the layout.
-        body = body.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
+        # Tables with many columns (the feature comparison) get the full width beside the
+        # sidebar, compact cells and a height cap so the horizontal scrollbar stays on screen.
+        def wrap_table(m):
+            first_row = re.search(r"<tr>(.*?)</tr>", m[0], re.S)
+            cols = len(re.findall(r"<t[hd][ >]", first_row[1])) if first_row else 0
+            cls = "table-wrap wide" if cols >= 7 else "table-wrap"
+            return f'<div class="{cls}">{m[0]}</div>'
+        body = re.sub(r"<table>.*?</table>", wrap_table, body, flags=re.S)
 
         title = first_heading(text) or Path(rel).stem.replace("_", " ")
         first_p = re.search(r"<p>(.*?)</p>", body, re.S)
@@ -277,6 +291,7 @@ class Site:
             else:
                 parts.append(f'<p class="side-section">{html.escape(name)}</p>')
             for rel, title in entries:
+                title = NAV_LABELS.get(rel, title)
                 active = ' active" aria-current="page' if rel == current else ""
                 parts.append(f'<a class="side-item{active}" href="{self.slugs[rel]}.html">{html.escape(title)}</a>')
         parts.append("</nav>")
