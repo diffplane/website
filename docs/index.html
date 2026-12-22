@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Documentation: Diffplane docs</title>
-  <meta name="description" content="Diffplane documentation. Open-source change management for regulated infrastructure: approvals bound to the exact commit, OPA policy as code, self-hosted runners and a signed deployment ledger.">
+  <meta name="description" content="Diffplane documentation. Open-source change management for regulated infrastructure: approvals from your GitLab merge requests recorded against the exact commit, OPA policy as code, self-hosted runners and a signed deployment ledger.">
   <meta name="theme-color" content="#0F172A">
   <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -59,7 +59,7 @@
 <p class="side-section">Integrations</p>
 <a class="side-item" href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a>
 <a class="side-item" href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a>
-<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a>
+<a class="side-item" href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a>
 <a class="side-item" href="receptor-integration.html">Receptor Integration Guide</a>
 <a class="side-item" href="ansible-facts.html">Ansible facts</a>
 <a class="side-item" href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a>
@@ -77,16 +77,16 @@
 <a class="side-item" href="tofu-cost-estimation.html">Tofu Cost Estimation</a>
 <a class="side-item" href="drift-check.html">Drift check (tfdriftcheck plugin)</a>
 <a class="side-item" href="tfstate-backend.html">Terraform state backend</a>
-<a class="side-item" href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a>
+<a class="side-item" href="plugin-fluxcd.html">FluxCD Plugin</a>
 <a class="side-item" href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a>
-<a class="side-item" href="plugin-renovate.html">Renovate Dependency Governance Plugin</a>
+<a class="side-item" href="plugin-renovate.html">Renovate Plugin</a>
 <a class="side-item" href="plugin-soc2.html">SOC2 framework pack</a>
 <p class="side-section">Examples</p>
 <a class="side-item" href="example-gitlab-cicd-example.html">GitLab CI/CD Integration Example</a>
 <a class="side-item" href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a>
 <a class="side-item" href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a>
 <a class="side-item" href="example-ansible.html">Ansible Integration Testing</a>
-<a class="side-item" href="example-terraform.html">Example OpenTofu Configuration</a>
+<a class="side-item" href="example-terraform.html">Example OpenTofu executor</a>
 <a class="side-item" href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a>
 <a class="side-item" href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a>
 <p class="side-section">Project</p>
@@ -98,7 +98,7 @@
 <main class="doc">
   <p class="crumbs"><a href="../docs/">Docs</a></p>
 <h1>Documentation</h1>
-<p class="lead"><strong>Open-source change management for regulated infrastructure:</strong> approvals bound to the exact commit, OPA policy as code, self-hosted runners, drift detection, cost estimation and a signed deployment ledger as SOC 2, ISO 27001, PCI DSS and DORA change evidence. OpenTofu, Terraform, Ansible, Argo CD, Flux.</p>
+<p class="lead"><strong>Open-source change management for regulated infrastructure:</strong> approvals from your GitLab merge requests recorded against the exact commit, OPA policy as code, self-hosted runners, drift detection, cost estimation and a signed deployment ledger as SOC 2, ISO 27001, PCI DSS and DORA change evidence. OpenTofu, Terraform, Ansible, Argo CD, Flux.</p>
 <p><a class="btn" href="feature-comparison.html">Feature comparison with paid products</a></p>
 <p class="lead">Everything in the Diffplane repository's documentation, generated from its Markdown. New to Diffplane? Start with the <a href="../#quick-start">quick start</a>, the <a href="../examples.html">examples</a> and the <a href="../plugins.html">plugin guide</a>.</p>
 <h2>Getting started</h2>
@@ -140,7 +140,7 @@
 <ul class="doc-list">
   <li><a href="gitlab-cicd-integration.html">GitLab CI/CD Integration</a> <span class="muted">docs/GITLAB_CICD_INTEGRATION.md</span></li>
   <li><a href="cicd-quickstart.html">CI/CD Integration - Quick Start Guide</a> <span class="muted">docs/CICD_QUICKSTART.md</span></li>
-  <li><a href="cicd-integration-summary.html">CI/CD Pipeline Integration - Implementation Summary</a> <span class="muted">docs/CICD_INTEGRATION_SUMMARY.md</span></li>
+  <li><a href="cicd-integration-summary.html">CI/CD Pipeline Integration - Summary</a> <span class="muted">docs/CICD_INTEGRATION_SUMMARY.md</span></li>
   <li><a href="receptor-integration.html">Receptor Integration Guide</a> <span class="muted">docs/RECEPTOR_INTEGRATION.md</span></li>
   <li><a href="ansible-facts.html">Ansible facts</a> <span class="muted">docs/ANSIBLE_FACTS.md</span></li>
   <li><a href="argocd-setup-guide.html">ArgoCD Integration Setup Guide</a> <span class="muted">docs/argocd_setup_guide.md</span></li>
@@ -162,9 +162,9 @@
   <li><a href="tofu-cost-estimation.html">Tofu Cost Estimation</a> <span class="muted">docs/TOFU_COST_ESTIMATION.md</span></li>
   <li><a href="drift-check.html">Drift check (tfdriftcheck plugin)</a> <span class="muted">docs/DRIFT_CHECK.md</span></li>
   <li><a href="tfstate-backend.html">Terraform state backend</a> <span class="muted">docs/TFSTATE_BACKEND.md</span></li>
-  <li><a href="plugin-fluxcd.html">FluxCD GitOps Integration Plugin</a> <span class="muted">plugins/fluxcd/README.md</span></li>
+  <li><a href="plugin-fluxcd.html">FluxCD Plugin</a> <span class="muted">plugins/fluxcd/README.md</span></li>
   <li><a href="plugin-pulumi-executor.html">Pulumi Executor Plugin</a> <span class="muted">plugins/pulumi_executor/README.md</span></li>
-  <li><a href="plugin-renovate.html">Renovate Dependency Governance Plugin</a> <span class="muted">plugins/renovate/README.md</span></li>
+  <li><a href="plugin-renovate.html">Renovate Plugin</a> <span class="muted">plugins/renovate/README.md</span></li>
   <li><a href="plugin-soc2.html">SOC2 framework pack</a> <span class="muted">plugins/soc2/README.md</span></li>
 </ul>
 <h2>Examples</h2>
@@ -173,7 +173,7 @@
   <li><a href="example-argocd-integration.html">Sample Repository Configuration for Diffplane</a> <span class="muted">examples/ARGOCD_INTEGRATION.md</span></li>
   <li><a href="example-secrets-management-examples.html">Secrets Management - Practical Examples</a> <span class="muted">examples/secrets-management-examples.md</span></li>
   <li><a href="example-ansible.html">Ansible Integration Testing</a> <span class="muted">examples/ansible/README.md</span></li>
-  <li><a href="example-terraform.html">Example OpenTofu Configuration</a> <span class="muted">examples/terraform/README.md</span></li>
+  <li><a href="example-terraform.html">Example OpenTofu executor</a> <span class="muted">examples/terraform/README.md</span></li>
   <li><a href="example-gitlab-ci-datacenters.html">GitLab CI deploys to two datacenters, through Diffplane</a> <span class="muted">examples/gitlab-ci-datacenters/README.md</span></li>
   <li><a href="example-terraform-state-backend.html">OpenTofu / Terraform in GitLab CI, with the state in Diffplane</a> <span class="muted">examples/terraform-state-backend/README.md</span></li>
 </ul>

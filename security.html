@@ -27,10 +27,9 @@
 <main>
   <span class="eyebrow">Security</span>
   <h1>Security model, development mode and the production lock</h1>
-  <p class="lead">Diffplane's job is to make sure nothing reaches production without two genuine approvals of exactly
-    what runs, and that the record of it can't be quietly rewritten. This page covers how it's hardened to hold that
-    promise against its own users and anyone holding its database login, how to run a development installation, and why
-    starting one in production is permanent.</p>
+  <p class="lead">This page describes the controls that refuse a deployment without the required approvals, how records are
+    protected against changes by users and by anyone holding the application's database login, how to run a development
+    installation, and why a database that has run in production cannot be started in development mode.</p>
 
   <div class="toc">
     <strong>On this page</strong>
@@ -46,17 +45,20 @@
   </div>
 
   <h2 id="hardening">What's hardened</h2>
-  <p>Every item below closes a way someone could deploy without real approval, or change history afterwards without it being noticed.</p>
 
   <h3>Approvals and deployments</h3>
   <ul>
-    <li><strong>Signed, append-only approvals.</strong> Each decision is signed with Ed25519, using a local key or Vault Transit so the app
-      never holds the key. It's bound to a hash of the subject that was reviewed. A new commit makes earlier approvals stop counting.</li>
-    <li><strong>Four eyes are enforced, not displayed.</strong> A change needs two distinct approvers other than its author (and MR authors of
-      a release). A third is needed when a scan finds a CVE exploited in the wild, or a production commit hasn't been scanned. Self-approval is refused and recorded.</li>
-    <li><strong>Signed deployment orders.</strong> The worker verifies the order's signature and checks the approval again right before it runs.
-      What runs is what was approved.</li>
-    <li><strong>No side doors.</strong> OpenTofu and Pulumi applies need an approved change. A direct ArgoCD sync is off by default
+    <li><strong>Signed, append-only approvals.</strong> Approvals are given in Diffplane (UI, or API with the reviewed <code>commit_sha</code>) or, when an
+      admin enables it for a repository, read from GitLab merge request approvals and recorded by Diffplane. Each recorded decision is signed with
+      Ed25519, with a local key or with Vault Transit (then the app never holds the key), and stores a hash of what was reviewed: repository,
+      environment, targets, commit and the run declared in <code>payload.deploy</code>. Diffplane counts only the approvals recorded for the commit being deployed.</li>
+    <li><strong>Four-eyes approval.</strong> A change needs at least two distinct approvers who are not its authors (for a release branch: the authors
+      and committers of its commits and the authors of merged MRs). Policy requires a third for an elevated security level (a CVE in CISA KEV, public
+      exploit code, a critical finding, new high or critical findings, overdue findings or a denied license), for a production commit without
+      security results, and for a cost increase above the threshold. Self-approval is refused and recorded.</li>
+    <li><strong>Signed deployment orders.</strong> The worker verifies the order's signature and, except for rollbacks, checks the approval again right
+      before it runs. The run (playbook, inventory, variables, or the repository's deploy settings) is part of what was approved.</li>
+    <li><strong>Other paths to deployment.</strong> State-changing OpenTofu and Pulumi commands need an approved change. A direct ArgoCD sync is off by default
       (<code>ARGOCD_ALLOW_DIRECT_SYNC</code> is an admin-only break-glass). Secret rotation is admin-only. Manual deployments run only the
       declared <code>payload.deploy</code>.</li>
   </ul>
@@ -65,28 +67,31 @@
   <ul>
     <li><strong>Separate database roles.</strong> Migrations run as the schema owner. The application connects as <code>diffplane_app</code>, which can
       only <code>SELECT</code> and <code>INSERT</code> on the governance tables: the audit log, approvals, attestations, signed release notes and the
-      environment history.</li>
+      environment history, deployment records, cost estimates and rules, drift checks and runner decisions.</li>
     <li><strong>Append-only triggers.</strong> <code>UPDATE</code>, <code>DELETE</code> and <code>TRUNCATE</code> on those tables are refused in the database itself.</li>
     <li><strong>Hash-chained, checkpointed audit log.</strong> The full chain can be verified at <code>/api/audit-log/verify</code> or independently with
-      <code>scripts/audit_integrity.py</code>. Signed checkpoints are also written outside the database (<code>AUDIT_ANCHOR_FILE</code>; in
-      production use WORM storage). A Postgres superuser who disables the triggers is detected, not prevented. See the
+      <code>scripts/audit_integrity.py</code>. Signed checkpoints can also be written outside the database (<code>AUDIT_ANCHOR_FILE</code>, <code>AUDIT_ANCHOR_URL</code>; for the file,
+      use storage the database administrators cannot rewrite). A Postgres superuser who disables the triggers is detected, not prevented. See the
       <a href="docs/tamper-evident-ledger.html">tamper-evident ledger</a>.</li>
     <li><strong>A signed record of every deployment.</strong> When a deployment finishes, Diffplane seals one ledger record: the commit, who
-      approved it, what ran where, the result and, for Terraform, the state versions before and after. Records are chained and signed with the
+      approved it, what ran where, the result and, for OpenTofu, the state versions before and after (with the <code>tfstate_backend</code> plugin). Records are chained and signed with the
       governance key, append-only like the audit log, and can be checked without Diffplane by <code>scripts/verify_deployment_record.py</code>.
       Each record, or a whole period, exports to PDF for an audit. See the <a href="docs/help-deployment-ledger.html">deployment ledger</a>.</li>
   </ul>
 
   <h3>Configuration and runtime</h3>
   <ul>
-    <li><strong>Refuses to start insecurely.</strong> In production the app and the worker stop if they find a published development secret, a demo
+    <li><strong>Refuses to start insecurely.</strong> With <code>DIFFPLANE_ENV=PRODUCTION</code> the app and the worker stop if they find a published development secret, a demo
       password, no <code>LEDGER_HMAC_KEY</code> or no governance signing key.</li>
-    <li><strong>Policy fails closed.</strong> If OPA is unreachable, deployment is refused (<code>OPA_FAIL_OPEN=false</code>). Policy import over the API is off,
-      so policies change only through reviewed commits. OPA and the OpenTofu executor require tokens.</li>
-    <li><strong>Network.</strong> TLS verification is on for integrations, webhooks must be signed (with replay protection), the compose stacks expose
-      infrastructure ports on localhost only, and sudo on Receptor nodes is opt-in.</li>
-    <li><strong>Images.</strong> Rebuilt from fresh bases with security updates applied. pip is removed from runtime images, OpenTofu is pinned and runs
-      unprivileged, Trivy downloads are checksum-verified, and Ansible 15.1 runs on Python 3.14. The app image went from 50 fixable vulnerabilities to 0.</li>
+    <li><strong>Policy fails closed.</strong> If OPA is configured but gives no answer, deployment is refused (<code>OPA_FAIL_OPEN=false</code>, the default).
+      Policy import over the API is off by default (<code>POLICY_IMPORT_ENABLED</code>; the Helm chart refuses to render it on), so policies change through
+      commits. The compose OPA requires a token (<code>OPA_TOKEN</code>); the OpenTofu executor refuses to start without <code>EXECUTOR_TOKEN</code>
+      unless <code>EXECUTOR_ALLOW_UNAUTHENTICATED=true</code>.</li>
+    <li><strong>Network.</strong> TLS verification is on by default for integrations, webhooks must carry a valid signature or token (GitHub and GitLab
+      deliveries also pass replay protection), the compose file binds published ports to localhost, and sudo on Receptor nodes is a build option
+      (<code>RECEPTOR_SUDO</code>, default off).</li>
+    <li><strong>Images.</strong> Built with the base image's security updates applied. pip is removed from the runtime images, OpenTofu is pinned and runs
+      as a non-root user, Trivy and Task downloads are checksum-verified, and Ansible 15.1 runs on Python 3.14.</li>
   </ul>
 
   <h2 id="access">Who can see what: roles and auditors</h2>
@@ -113,20 +118,21 @@
     <a href="docs/roles-and-permissions.html">Roles and permissions</a>.</p>
 
   <h2 id="runners">Where deployments run: governed runners</h2>
-  <p>OpenTofu, Ansible and Taskfile deployments run only on a <strong>runner two admins agreed on</strong>. GitLab can ask for a
-    deployment, but it holds no AWS credentials and cannot start a runner.</p>
+  <p>A repository's deploy settings can name a <strong>runner</strong> (<code>runner_id</code>) whose definition two admins agreed on. With
+    <code>DEPLOY_REQUIRE_GOVERNED_RUNNER=true</code> (default <code>false</code>), OpenTofu, Ansible and Taskfile deploy settings without a runner are
+    refused. GitLab can ask for a deployment, but it holds no AWS credentials and cannot start a runner.</p>
   <ul>
     <li><strong>One container per deployment.</strong> For OpenTofu, Diffplane starts the approved image, pinned by its
-      <code>sha256</code> digest, on ECS Fargate or as a Kubernetes Job on EKS. It runs in private subnets with no public IP and stops
-      when the deployment ends. For Ansible, the runner is the datacenter's Receptor node, which receives signed work.</li>
-    <li><strong>No AWS keys anywhere.</strong> Diffplane's pod role can only assume one <em>launcher</em> role per account. That role can
-      run one task family in one cluster and pass two roles to ECS. The session is named after the deployment and carries the requester
-      as its source identity, so CloudTrail ties every call to a deployment and a person. The policies are published in full in the
-      guide.</li>
+      <code>sha256</code> digest, on ECS Fargate or as a Kubernetes Job on EKS, in the subnets the definition names, without a public IP
+      unless the definition asks for one. It stops when the deployment ends. For Ansible, the runner is the datacenter's Receptor node, which receives signed work.</li>
+    <li><strong>No stored AWS keys.</strong> Diffplane uses the AWS role of its service account to assume the <em>launcher</em> role listed for
+      the runner's account. The session is named after the deployment and, by default (<code>GOVERNED_RUNNER_SOURCE_IDENTITY</code>), carries
+      the requester as its source identity, so CloudTrail ties each call to a deployment and a person. The guide lists IAM policies for the launcher role.</li>
     <li><strong>Accounts fixed in the Helm release.</strong> The prod, staging and dev accounts, and the launcher role in each, are
       listed in the Helm chart (<code>governedRunner.environments</code>), so adding one goes through the release's review. An admin
       picks an environment in the UI but can never name a role. If an entry changes or is removed, its runners stop until a new version
-      is approved. Each environment also says which deployments may run there, so a staging deployment cannot reach production.</li>
+      is approved. Each environment can also list which Diffplane environments may run there (<code>deploy_environments</code>), so a staging
+      deployment cannot run on a production runner.</li>
     <li><strong>Four-eyes on the runner itself.</strong> The account, role, image digest and environment variables of a runner take effect
       only when an admin other than the proposer approves them, and that decision is signed. A forged decision makes the runner
       unusable; it never falls back to an older version.</li>
@@ -140,44 +146,44 @@
     <a href="docs/governed-runners.html">Governed runners</a>.</p>
 
   <h2 id="environments">Environments: <code>DIFFPLANE_ENV</code></h2>
-  <p><code>DIFFPLANE_ENV</code> says what kind of installation this is: <code>development</code>, <code>test</code>, <code>staging</code> or
-    <code>production</code> (<code>dev</code>, <code>stg</code> and <code>prod</code> also work). <strong>The default is production</strong>, and an unknown
-    value stops the process, so a missing or mistyped setting never switches protection off.</p>
+  <p><code>DIFFPLANE_ENV</code> says what kind of installation this is. <code>PRODUCTION</code> (in any case) is production. <strong>Any other value,
+    or no value, is development mode</strong>: the value is reported as the environment (for example <code>dev</code> or <code>staging</code>,
+    <code>development</code> when unset). The retired spelling <code>prod</code> stops the process. The Helm chart sets <code>PRODUCTION</code> by
+    default; the compose file sets <code>DEV</code>.</p>
   <div class="table-wrap"><table>
-    <tr><th></th><th>production</th><th>development / test / staging</th></tr>
+    <tr><th></th><th>production</th><th>any other value</th></tr>
     <tr><td>Unsigned approval decisions</td><td>never count</td><td>count (a decision about a different subject still never does)</td></tr>
     <tr><td>Unsigned deployment orders</td><td>refused by the worker</td><td>run</td></tr>
     <tr><td><code>REQUIRE_GOVERNANCE_SIGNATURES</code></td><td>always on; <code>false</code> stops the process</td><td>off by default; <code>true</code> turns it on</td></tr>
     <tr><td>Published dev secrets, demo passwords, no signing key</td><td>the process stops</td><td>allowed, with warnings in the log</td></tr>
-    <tr><td>UI and API</td><td>&mdash;</td><td>a banner on every page; <code>/api/health</code> reports the environment</td></tr>
+    <tr><td>UI and API</td><td><code>/api/health</code> reports <code>production</code></td><td>a <em>DEVELOPMENT MODE!</em> banner on every page; <code>/api/health</code> reports the environment</td></tr>
   </table></div>
   <p>Signing itself is the same everywhere: if a key is configured, everything is signed in every environment. Only the
-    <em>refusal of unsigned records</em> is relaxed outside production. <code>DIFFPLANE_ENV</code> replaces
-    <code>DIFFPLANE_ALLOW_INSECURE_DEV_DEFAULTS</code>; if the old variable is set at all, the app refuses to start and points to the new one.</p>
+    <em>refusal of unsigned records</em> is relaxed outside production.</p>
 
   <h2 id="development">Running in development mode</h2>
-  <p>The compose file sets <code>DIFFPLANE_ENV=development</code>, so the quick start just works:</p>
+  <p>The compose file sets <code>DIFFPLANE_ENV=DEV</code>, so the quick start runs in development mode:</p>
 <pre><code>docker compose up -d --build</code></pre>
-  <p>You'll see an orange banner across the UI, <em>"DEVELOPMENT installation, not production: unsigned approvals and deployments are accepted
-    here"</em>, and the log warns about each insecure default it accepted:</p>
+  <p>The UI shows a <em>DEVELOPMENT MODE!</em> banner on every page, linking to what is switched off, and the log warns about each insecure
+    default it accepted:</p>
 <pre><code>$ curl -s localhost:8080/api/health
-{"status":"ok","environment":"development"}</code></pre>
+{"status":"ok","environment":"dev"}</code></pre>
   <p>Development mode exists so tests and fixtures can write approvals and deployment orders straight into the database, and so the stack
     starts with the fixed secrets and demo users in the compose file. Those values are public: they're in the repository.</p>
   <ul>
     <li><strong>Exercise the real signature checks locally:</strong> set <code>REQUIRE_GOVERNANCE_SIGNATURES=true</code>.</li>
-    <li><strong>Helm:</strong> set <code>config.DIFFPLANE_ENV</code> (default <code>production</code>). The chart refuses to render an unknown value, the old
-      variable, or <code>REQUIRE_GOVERNANCE_SIGNATURES: "false"</code> in production. <code>helm install</code> prints a warning when the installation isn't production.</li>
+    <li><strong>Helm:</strong> set <code>config.DIFFPLANE_ENV</code> (default <code>PRODUCTION</code>). The chart refuses to render
+      <code>REQUIRE_GOVERNANCE_SIGNATURES: "false"</code> in production. <code>helm install</code> prints a warning when the installation isn't production.</li>
     <li><strong>Start over:</strong> <code>docker compose down -v</code> deletes the volumes, and with them the database and its environment history.</li>
   </ul>
   <p class="warn"><strong>Never point a development installation at production data.</strong> It accepts unsigned approvals and deployment orders by design.
     If the database has ever run as production, Diffplane refuses to start anyway (see below).</p>
 
   <h2 id="production-lock">The production lock: why it can't be undone</h2>
-  <p>Every start of the web app and of the standalone worker records its environment in the <code>installation_environments</code> table and,
-    when it changes, writes a <code>system.environment</code> record to the audit log. <strong>Once a database has run as production, Diffplane refuses
+  <p>Every start of the web app and of the standalone worker records its environment in the <code>installation_environments</code> table when it
+    differs from the last one recorded, and writes a <code>system.environment</code> record to the audit log. <strong>Once a database has run as production, Diffplane refuses
     to start against it with any other value</strong>:</p>
-<pre><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=development.
+<pre><code>This database has run in production; it cannot be started with DIFFPLANE_ENV=dev.
 Development features (unsigned approvals and deployments, published secrets) are never
 enabled on production data.</code></pre>
 
@@ -220,11 +226,12 @@ enabled on production data.</code></pre>
 
   <h2 id="going-to-production">Checklist before going to production</h2>
   <ol>
-    <li>Leave <code>DIFFPLANE_ENV</code> unset or set it to <code>production</code>. Remove <code>DIFFPLANE_ALLOW_INSECURE_DEV_DEFAULTS</code> and <code>REQUIRE_GOVERNANCE_SIGNATURES=false</code>.</li>
+    <li>Set <code>DIFFPLANE_ENV=PRODUCTION</code> (the Helm chart's default). Unset, the installation runs in development mode. Remove <code>REQUIRE_GOVERNANCE_SIGNATURES=false</code>.</li>
     <li>Generate real secrets: <code>SESSION_SECRET</code>, <code>LEDGER_HMAC_KEY</code>, <code>ENCRYPTION_KEY</code>, a governance signing key
       (<code>scripts/generate_signing_key.py</code>, or <code>SIGNER_BACKEND=vault-transit</code>) and the webhook secrets.</li>
     <li>Replace the demo users. Set your own <code>BASIC_AUTH_USERS</code> (hash passwords with <code>scripts/hash_password.py</code>) or use Keycloak/OIDC.</li>
-    <li>Give the app the unprivileged <code>diffplane_app</code> role, and keep the owner role for migrations only.</li>
+    <li>Give the app the unprivileged <code>diffplane_app</code> role (<code>DIFFPLANE_APP_DB_ROLE</code>; <code>migrate.py</code> creates it when
+      <code>DIFFPLANE_APP_DB_PASSWORD</code> is set), and keep the owner role for migrations only.</li>
     <li>Point <code>AUDIT_ANCHOR_FILE</code> at storage the database administrators can't rewrite (a WORM bucket or a separate host).</li>
     <li>Use a database that has never held test data you care about. From the first production start, the lock above applies.</li>
   </ol>
