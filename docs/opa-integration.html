@@ -29,6 +29,7 @@
 <nav class="doc-sidebar" aria-label="Documentation">
 <a class="side-item" href="./">All documentation</a>
 <p class="side-section">Getting started</p>
+<a class="side-item" href="feature-comparison.html">Feature comparison with paid products</a>
 <a class="side-item" href="product-manual-and-dev-guide.html">Diffplane</a>
 <a class="side-item" href="project-architecture-and-feature-matrix.html">Diffplane — Architecture &amp; Feature Matrix</a>
 <a class="side-item" href="helm-chart.html">Diffplane Helm chart</a>
@@ -148,7 +149,7 @@ export OPA_TOKEN=...   # the same value OPA was started with
 <p>Location: <code>policies/change_approval.rego</code></p>
 <p><strong>Features:</strong></p>
 <ul>
-<li>Auto-approve low-risk dev changes</li>
+<li>No auto-approval: every change needs two approvers other than its author, which Diffplane enforces whatever the policy says; rules may only add requirements</li>
 <li>Require approval for production</li>
 <li>Role-based approver authorization</li>
 <li>Multi-approver for high-risk changes</li>

@@ -29,6 +29,7 @@
 <nav class="doc-sidebar" aria-label="Documentation">
 <a class="side-item" href="./">All documentation</a>
 <p class="side-section">Getting started</p>
+<a class="side-item" href="feature-comparison.html">Feature comparison with paid products</a>
 <a class="side-item" href="product-manual-and-dev-guide.html">Diffplane</a>
 <a class="side-item" href="project-architecture-and-feature-matrix.html">Diffplane — Architecture &amp; Feature Matrix</a>
 <a class="side-item" href="helm-chart.html">Diffplane Helm chart</a>
@@ -243,7 +244,13 @@
    Deploy to Production                    Pipeline Fails
 </code></pre>
 <h3 id="configuration-flexibility">Configuration Flexibility</h3>
-<p><strong>Branch-Based Auto-Approval:</strong></p>
+<p><strong>Branch-based pipeline status:</strong></p>
+<blockquote>
+<p><strong>Not a deployment approval.</strong> <code>auto_approve_patterns</code> only sets the <em>approval
+status shown for a monitored pipeline</em> (for example to hide routine branch
+pipelines from the queue). It never counts toward a change's approvals: deploying
+still needs two approvers other than the author on the exact commit.</p>
+</blockquote>
 <pre><code class="language-json">{
   &quot;require_approval&quot;: true,
   &quot;auto_approve_patterns&quot;: [
