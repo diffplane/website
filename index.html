@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Diffplane: release gate and signed deployment ledger for OpenTofu, Ansible and GitOps</title>
-  <meta name="description" content="The release gate and signed deployment ledger for OpenTofu, Ansible and GitOps. Prove that what runs in production is exactly the release you approved: SOC 2 CC8.1 change evidence, produced as you deploy.">
+  <title>Diffplane: open-source change management for regulated infrastructure</title>
+  <meta name="description" content="Open-source change management for regulated infrastructure: approvals bound to the exact commit, policy as code, self-hosted runners and a signed deployment ledger for OpenTofu, Terraform, Ansible, Argo CD and Flux. SOC 2, ISO 27001, PCI DSS and DORA change evidence.">
   <meta name="theme-color" content="#0F172A">
-  <meta property="og:title" content="Diffplane: what runs in production is exactly what you approved">
-  <meta property="og:description" content="The release gate and signed deployment ledger for OpenTofu, Ansible and GitOps. Prove that what runs in production is exactly the release you approved: SOC 2 CC8.1 change evidence, produced as you deploy.">
+  <meta property="og:title" content="Diffplane: open-source change management for regulated infrastructure">
+  <meta property="og:description" content="Open-source change management for regulated infrastructure: approvals bound to the exact commit, policy as code, self-hosted runners and a signed deployment ledger for OpenTofu, Terraform, Ansible, Argo CD and Flux. SOC 2, ISO 27001, PCI DSS and DORA change evidence.">
   <meta property="og:image" content="https://diffplane.dev/assets/media/hero.jpg">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -30,16 +30,15 @@
 <main>
   <section class="hero">
     <div class="wrap">
-      <span class="pill"><b>GPL-3.0</b> Self-hosted &middot; Postgres &middot; OPA &middot; Keycloak</span>
-      <h1>What runs in production is <span class="grad">exactly what you approved</span></h1>
-      <p class="lead">Main stays your source of truth and reviewers still approve the merge request. Diffplane binds
-        that approval to the exact commit and makes sure that commit, and nothing else, reaches production: the deploy job
-        holds no cloud or SSH keys and can only ask. Diffplane checks the approvals and Open Policy Agent (window, freeze,
-        risk), then runs the change itself: OpenTofu in a short-lived runner on ECS Fargate or EKS, Ansible through a
-        Receptor mesh.</p>
-      <p class="lead">Every deployment is sealed as one signed, hash-chained ledger record: commit, approvers, what ran
-        where, result. Export a quarter as one PDF; an auditor verifies it without Diffplane. Change-management evidence
-        for SOC 2 CC8.1, produced as you deploy.</p>
+      <span class="pill"><b>Open source</b> Built for banks, payments, insurance, healthcare &middot; Self-hosted</span>
+      <h1>Change management for <span class="grad">regulated infrastructure</span></h1>
+      <p class="lead">What runs in production is exactly what you approved, and you can prove it. Diffplane combines
+        what regulated teams usually buy as separate products: the approval policies and private runners of an IaC platform,
+        the change control of an ITSM change module, and the evidence of a compliance tool. For OpenTofu, Terraform, Ansible,
+        Argo CD and Flux.</p>
+      <p class="lead">Approvals are bound to the exact commit, Open Policy Agent decides when it may ship, Diffplane runs it
+        itself, and every deployment is sealed as a signed ledger record an auditor verifies without Diffplane: change
+        evidence for SOC 2 CC8.1, ISO 27001, PCI DSS and DORA, produced as you deploy.</p>
       <p>
         <a class="btn" href="#quick-start">Get started</a>
         <a class="btn secondary" href="https://github.com/diffplane/diffplane">View on GitHub</a>
@@ -279,6 +278,55 @@
     </div>
   </section>
 
+  <section class="band" id="beyond">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">Beyond the paid tools</span>
+        <h2>What Diffplane does that paid tools don't</h2>
+        <p>Commercial IaC platforms, deployment-evidence services and ITSM change modules each cover part of this. These are the parts they keep inside their own platform, or do not cover.</p>
+      </div>
+      <div class="grid">
+        <div class="card"><h3>Evidence verified without the product</h3><p>Each deployment is one signed, hash-chained record. Auditors get a PDF per period and check it with a standalone script, no access to Diffplane. <a href="docs/help-deployment-ledger.html">Docs</a> &middot; <a href="https://github.com/diffplane/diffplane/blob/main/scripts/verify_deployment_record.py">Verifier</a>.</p></div>
+        <div class="card"><h3>Checkpoints outside the database</h3><p>Signed audit checkpoints go to write-once storage or a log collector, so deleted records are detected too, not only edited ones. <a href="docs/help-audit-integrity.html#checkpoints-outside-the-database">Docs</a>.</p></div>
+        <div class="card"><h3>One gate for every tool</h3><p>The same approvals, policy and ledger for OpenTofu, Ansible, Argo CD, Flux and Renovate, not only for the runs one platform executes. <a href="docs/argocd-setup-guide.html">Argo CD</a> &middot; <a href="docs/plugin-fluxcd.html">Flux</a> &middot; <a href="docs/receptor-integration.html">Ansible</a>.</p></div>
+        <div class="card"><h3>CloudTrail names the person</h3><p>Each deployment assumes its AWS role with the requester as source identity; the role trusts only Diffplane, with an external id. <a href="docs/governed-runners.html#evidence-audit-log-ledger-cloudtrail">Docs</a>.</p></div>
+        <div class="card"><h3>Two-person rule on the runner</h3><p>Two people approve the code, two admins approve the runner. The image is pinned by digest and recorded in every deployment. <a href="docs/governed-runners.html#defining-a-runner-in-the-ui">Docs</a>.</p></div>
+        <div class="card"><h3>Every author is excluded</h3><p>Every commit author and committer on the release branch, cherry-picks and whoever merged included, may not approve it. <a href="docs/gitlab-cicd-integration.html#release-changes-and-their-authors">Docs</a>.</p></div>
+        <div class="card"><h3>Deploys once, admins included</h3><p>A commit deploys once per datacenter. Re-running an old pipeline cannot redeploy it; rollbacks wait for policy. <a href="docs/help-deploying.html#checks-when-the-deployment-runs">Docs</a>.</p></div>
+        <div class="card"><h3>Exploited CVEs raise the bar</h3><p>CISA KEV and Exploit-DB findings add a third approver; an unscanned production commit counts as unknown, not clean. <a href="docs/security-scan.html#the-advice">Docs</a>.</p></div>
+        <div class="card"><h3>A state backend with a ledger</h3><p>Per-resource transactions, protected resources that change only through an approved change, every state version chained. <a href="docs/tfstate-backend.html#tamper-protection-the-state-ledger">Docs</a>.</p></div>
+        <div class="card"><h3>What an Ansible run changed</h3><p>Host facts before and after each run show what changed on each host, and what reverting it would do. <a href="docs/ansible-facts.html#the-graphs">Docs</a>.</p></div>
+        <div class="card"><h3>Signed Ansible work</h3><p>Receptor nodes run only signed work from the approved commit, over mutual TLS and Diffplane's own PKI. <a href="docs/governed-runners.html#ansible-through-receptor">Docs</a>.</p></div>
+        <div class="card"><h3>Hardware-signed change records</h3><p>Records from PCI DSS, SOC 2, ISO 27001, DORA, SOX, HIPAA and NIST templates, signed with a YubiKey or any FIDO2 key. <a href="docs/release-notes-signing.html">Docs</a>.</p></div>
+        <div class="card"><h3>Open source, self-hosted</h3><p>No per-user or per-run fees, data stays in your environment, and auditors can read the code that produces the evidence. <a href="https://github.com/diffplane/diffplane">Source</a> &middot; <a href="docs/help-install-helm.html">Install</a>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="replaces">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="eyebrow">One platform</span>
+        <h2>Which paid tools it can replace</h2>
+        <p><a class="btn secondary" href="docs/feature-comparison.html">Feature comparison with paid products</a></p>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Paid category</th><th>Examples</th><th>What Diffplane covers</th></tr></thead>
+        <tbody>
+            <tr><td>IaC automation platform</td><td>Spacelift, env0, Scalr, HCP Terraform, Harness IaCM, Pulumi Cloud, ControlMonkey, Massdriver</td><td>Runners, approval policies, OPA, drift, cost, state (<a href="docs/governed-runners.html">docs</a>)</td></tr>
+            <tr><td>Deployment evidence</td><td>Kosli</td><td>Signed deployment ledger, verifiable without the vendor (<a href="docs/help-deployment-ledger.html">docs</a>)</td></tr>
+            <tr><td>Drift and unmanaged-resource detection</td><td>Firefly, ControlMonkey, driftctl</td><td>Hourly drift check, including resources outside state (<a href="docs/drift-check.html">docs</a>)</td></tr>
+            <tr><td>IaC misconfiguration scanning</td><td>Snyk IaC (successor of the archived open-source Regula), Prisma Cloud (Checkov)</td><td>Trivy scan of every commit for IaC misconfigurations, CVEs and secrets; imports Checkov, KICS and Snyk results; findings decide how many approvers a change needs (<a href="docs/security-scan.html#report-formats">docs</a>)</td></tr>
+            <tr><td>Terraform state service</td><td>HCP Terraform state, Stategraph</td><td>State backend with per-resource transactions and a ledger (<a href="docs/tfstate-backend.html">docs</a>)</td></tr>
+            <tr><td>Ansible approvals</td><td>Approval steps in Red Hat Ansible Automation Platform</td><td>Approved, signed Ansible runs through Receptor (<a href="docs/receptor-integration.html">docs</a>)</td></tr>
+            <tr><td>Cost estimation</td><td>Infracost Cloud</td><td>Cost per plan, an extra approver above a threshold (<a href="docs/tofu-cost-estimation.html">docs</a>)</td></tr>
+            <tr><td>SOC 2 change-management evidence</td><td>The change-management part of Drata or Vanta</td><td>CC8.1 evidence produced as you deploy (<a href="docs/compliance-frameworks.html">docs</a>)</td></tr>
+        </tbody>
+      </table></div>
+      <p>What it does not replace: ServiceNow or Jira as your ticketing system (no integration yet), Drata or Vanta for a whole SOC 2 programme, Ansible Automation Platform's inventories and job templates, or the multi-cloud asset inventory and code generation for unmanaged resources of Firefly or ControlMonkey, or AI agents that investigate and fix drift, such as CloudThinker (their merge requests still need Diffplane's approvals before they deploy), developer self-service catalogs and preview environments such as Massdriver's, or cloud security platforms such as Wiz that watch the running cloud (Diffplane scans the code before it deploys). Product names are their owners' trademarks; the comparison reflects their public documentation as of December 2026. <a href="https://github.com/diffplane/diffplane#features">Every feature, with links to its code</a>.</p>
+    </div>
+  </section>
+
   <section class="band" id="quick-start">
     <div class="wrap">
       <div class="section-head">
@@ -362,9 +410,10 @@ curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
   <section class="cta">
     <div class="wrap">
       <h2>Put one gate in front of production</h2>
-      <p>Self-hosted, open source, built for regulated environments.</p>
+      <p>Open-source change management for regulated infrastructure. Self-hosted.</p>
       <a class="btn" href="#quick-start">Get started</a>
       <a class="btn secondary" href="docs/">Read the docs</a>
+      <a class="btn secondary" href="docs/feature-comparison.html">Compare with paid products</a>
     </div>
   </section>
 </main>
