@@ -26,7 +26,7 @@
 
 <main>
   <h1>Writing Python plugins</h1>
-  <p class="lead">Every integration in Diffplane, from GitLab to OpenTofu to SOC 2, is a plugin: a Python package in <code>plugins/</code> that gets its own API, its own database tables and, if you want, its own page in the UI.
+  <p class="lead">Diffplane's integrations, such as <code>gitlab_cicd</code>, <code>terraform_executor</code> and <code>soc2</code>, are plugins: Python packages in <code>plugins/</code>, each with its own API, its own database tables and, if you want, its own page in the UI.
     This guide builds one from scratch.</p>
 
   <div class="toc"><strong>On this page</strong>
@@ -118,7 +118,7 @@ curl -s -b c.txt localhost:8080/api/plugins/hello/greet
 from core import Change, ChangeApproval, Deployment, Plan      # domain models
 from core import get_opa_client                                # shared OPA client
 from core import register_framework, submit_evidence           # compliance core</code></pre>
-  <p class="warn">Never <code>from main import ...</code> in a plugin. <code>main</code> imports the plugins, so that creates an import cycle, and your plugin can no longer be imported or tested without starting the whole app. <code>core</code> imports nothing from the application.</p>
+  <p class="warn">Never <code>from main import ...</code> in a plugin. <code>main</code> imports the plugins, so that creates an import cycle, and your plugin can no longer be imported or tested without starting the whole app. <code>core</code> does not import <code>main</code>.</p>
   <p>Roles, from lowest to highest, are <code>viewer</code>, <code>editor</code> and <code>admin</code>, plus <code>auditor</code>, which has a viewer's level
     for everything that changes something. <code>require_role("editor")</code> admits editors and admins, never auditors.
     It returns the user as <code>{"username": ..., "role": ...}</code>. If you pass <code>require_role</code> a role that doesn't exist, it raises an error at startup.</p>
@@ -242,7 +242,7 @@ plugin_class = ChangeTicketsPlugin</code></pre>
   <p>Things to notice:</p>
   <ul>
     <li>Routes are <code>def</code>, not <code>async def</code>, because SQLAlchemy and <code>httpx.Client</code> block. FastAPI runs <code>def</code> routes in a thread pool. Use <code>async def</code> only if everything inside it is async.</li>
-    <li>The author of an action always comes from <code>user</code>, never from the request body. That is how the core keeps four-eyes approval honest.</li>
+    <li>The author of an action always comes from <code>user</code>, never from the request body. Four-eyes approval depends on the author being the authenticated user.</li>
     <li>Audit actions are strings. Use the core <code>AuditAction</code> enum where one fits (for example <code>AuditAction.WEBHOOK_RECEIVE</code>), and prefix your own with the plugin name.</li>
     <li>Pass new environment variables to the <code>app</code> service in <code>docker-compose.yml</code>, or to <code>env</code> in the Helm values.</li>
   </ul>

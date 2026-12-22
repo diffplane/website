@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Diffplane: open-source change management for regulated infrastructure</title>
-  <meta name="description" content="Open-source change management for regulated infrastructure: approvals bound to the exact commit, policy as code, self-hosted runners and a signed deployment ledger for OpenTofu, Terraform, Ansible, Argo CD and Flux. SOC 2, ISO 27001, PCI DSS and DORA change evidence.">
+  <meta name="description" content="Open-source change management for regulated infrastructure: approvals from your GitLab merge requests recorded against the exact commit, OPA policy as code, self-hosted runners, drift detection, cost estimation and a signed deployment ledger as SOC 2, ISO 27001, PCI DSS and DORA change evidence. OpenTofu, Terraform, Ansible, Argo CD, Flux.">
   <meta name="theme-color" content="#0F172A">
   <meta property="og:title" content="Diffplane: open-source change management for regulated infrastructure">
-  <meta property="og:description" content="Open-source change management for regulated infrastructure: approvals bound to the exact commit, policy as code, self-hosted runners and a signed deployment ledger for OpenTofu, Terraform, Ansible, Argo CD and Flux. SOC 2, ISO 27001, PCI DSS and DORA change evidence.">
+  <meta property="og:description" content="Open-source change management for regulated infrastructure: approvals from your GitLab merge requests recorded against the exact commit, OPA policy as code, self-hosted runners, drift detection, cost estimation and a signed deployment ledger as SOC 2, ISO 27001, PCI DSS and DORA change evidence. OpenTofu, Terraform, Ansible, Argo CD, Flux.">
   <meta property="og:image" content="https://diffplane.dev/assets/media/hero.jpg">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -32,13 +32,10 @@
     <div class="wrap">
       <span class="pill"><b>Open source</b> Built for banks, payments, insurance, healthcare &middot; Self-hosted</span>
       <h1>Change management for <span class="grad">regulated infrastructure</span></h1>
-      <p class="lead">Diffplane combines
-        what regulated teams usually buy as separate products: the approval policies and private runners of an IaC platform,
-        the change control of an ITSM change module, and the evidence of a compliance tool. For OpenTofu, Terraform, Ansible,
-        Argo CD and Flux.</p>
-      <p class="lead">Approvals are bound to the exact commit, Open Policy Agent decides when it may ship, Diffplane runs it
-        itself, and every deployment is sealed as a signed ledger record an auditor verifies without Diffplane: change
-        evidence for SOC 2 CC8.1, ISO 27001, PCI DSS and DORA, produced as you deploy.</p>
+      <p class="lead">Open-source change management for regulated infrastructure: approvals from your GitLab merge requests recorded against the exact commit, OPA policy as code, self-hosted runners, drift detection, cost estimation and a signed deployment ledger as SOC 2, ISO 27001, PCI DSS and DORA change evidence. OpenTofu, Terraform, Ansible, Argo CD, Flux.</p>
+      <p class="lead">A GitLab CI deploy job holds no cloud or SSH keys and can only ask Diffplane to deploy. Diffplane counts only the
+        approvals recorded for that commit, checks Open Policy Agent, runs the change itself and seals the deployment as a signed
+        ledger record that can be verified without Diffplane.</p>
       <p>
         <a class="btn" href="#quick-start">Get started</a>
         <a class="btn secondary" href="https://github.com/diffplane/diffplane">View on GitHub</a>
@@ -53,7 +50,7 @@
   </section>
 
   <div class="tools wrap">
-    <p>One gate across the tools you already use</p>
+    <p>Integrations</p>
     <ul>
       <li>OpenTofu</li><li>Pulumi (early)</li><li>Ansible &amp; Receptor</li><li>ArgoCD</li><li>Flux</li>
       <li>GitLab CI</li><li>GitHub Actions</li><li>Renovate</li><li>Trivy</li><li>Vault</li><li>Keycloak</li>
@@ -63,24 +60,26 @@
   <section class="band" id="why">
     <div class="wrap">
       <div class="section-head">
-        <span class="eyebrow">Why Diffplane</span>
-        <h2>The missing link between the plan and the proof</h2>
-        <p>Most teams already have OpenTofu plans, Ansible playbooks, a GitOps controller, a CI system and a ticket saying
-          someone approved the change. Diffplane connects them: it checks the change against written policy, makes sure the right
-          people approved <em>this exact</em> change, runs it, and keeps the evidence.</p>
+        <span class="eyebrow">What it does</span>
+        <h2>Policy, approval, deployment and audit records for infrastructure changes</h2>
+        <p>Diffplane evaluates a change against Rego policy in OPA, counts the approvals recorded for the commit being deployed,
+          runs the deployment on its own executors, and records each step in an audit log.</p>
       </div>
 
       <div class="feature">
         <div class="copy">
-          <span class="eyebrow">Four eyes by construction</span>
-          <h3>Two people who aren't the author approve the exact commit</h3>
-          <p>An approval is bound to a hash of what was reviewed and signed with Ed25519. Push a new commit and the old approvals
-            stop counting. Try to approve your own change and Diffplane refuses and records the attempt.</p>
+          <span class="eyebrow">Four-eyes approval</span>
+          <h3>At least two people who aren't authors approve the commit being deployed</h3>
+          <p>Approvals are given in Diffplane (in the UI, or through the API with the reviewed <code>commit_sha</code>) or, when an admin
+            enables it for a repository, read from GitLab merge request approvals and recorded by Diffplane. Either way Diffplane counts
+            only the approvals recorded for the commit being deployed: after a new commit, earlier approvals no longer count. Each recorded
+            decision stores a hash of what was reviewed and is signed with Ed25519. An author who tries to approve their own change is
+            refused, and the refusal is written to the audit log.</p>
           <ul class="checks">
-            <li>Approvals are append-only and signed (local key or Vault Transit)</li>
-            <li>The deployment worker re-checks approval before it runs anything</li>
-            <li>Refused actions go into the audit log as well</li>
-            <li>Approvals given on the GitLab merge request count too, signed and kept by Diffplane</li>
+            <li>Approval records are append-only and signed (local key or Vault Transit)</li>
+            <li>The deployment worker checks the approval again before it runs anything</li>
+            <li>Refused actions are written to the audit log</li>
+            <li>A GitLab approval counts only if it was given on a merge request from the release branch, on its current head commit, by a Diffplane editor or admin who is not an author</li>
           </ul>
         </div>
         <div class="shot">
@@ -90,14 +89,15 @@
 
       <div class="feature flip">
         <div class="copy">
-          <span class="eyebrow">Security-aware risk</span>
-          <h3>A CVE exploited in the wild raises the bar</h3>
-          <p>Scanner results from CI (Trivy, Grype, Snyk, Semgrep, Gitleaks and others) are checked against CISA KEV, Exploit-DB,
-            EPSS and OSV. A commit that is worse than usual scores higher and needs a third approver. That's advice, not a block:
-            with three approvals it deploys.</p>
+          <span class="eyebrow">Security scan results</span>
+          <h3>A CVE exploited in the wild requires a third approver</h3>
+          <p>Scanner results from CI (Trivy, Grype, Snyk, Semgrep, Gitleaks, Checkov, Veracode, GitLab reports and SARIF) are matched against CISA KEV,
+            Exploit-DB, EPSS and OSV. A commit with a CVE listed in KEV, public exploit code, a critical finding, high or critical findings
+            its default branch does not have, findings past their fix deadline or a denied license is <em>elevated</em>: its risk score
+            rises and it needs a third approver. It is not blocked: with three approvals it can be deployed.</p>
           <ul class="checks">
-            <li>Unscanned production commits count as unknown, not clean</li>
-            <li>Mitigations are reviewed by a security approver and expire</li>
+            <li>A production commit without security results is <em>unknown</em> and also needs a third approver</li>
+            <li>Mitigations are decided by a security approver who did not propose them, and expire</li>
           </ul>
         </div>
         <div class="shot">
@@ -107,11 +107,12 @@
 
       <div class="feature">
         <div class="copy">
-          <span class="eyebrow">Plans, scored</span>
-          <h3>Attach a plan; get a risk score you can explain</h3>
-          <p>OpenTofu (or Terraform) and Ansible <code>--check --diff</code> output attaches to a change from CI, the API or the UI.
-            OPA scores it from 0 to 100, and every point is traced to a rule, such as the environment, destroyed resources,
-            database or network changes, or scan results.</p>
+          <span class="eyebrow">Plans and risk score</span>
+          <h3>Attach a plan; see how the risk score was computed</h3>
+          <p>OpenTofu (or Terraform) plan output and Ansible <code>--check --diff</code> output can be attached to a change from CI, the API or the UI.
+            OPA computes the change's risk score as the sum of the terms in <code>policies/risk_assessment.rego</code>: environment,
+            destroyed and replaced resources, number of resources, database and network resources, drift, security results and cost.
+            The breakdown lists each term and its value.</p>
         </div>
         <div class="shot">
           <img src="assets/media/plan.gif" alt="Ingesting an OpenTofu plan and opening its risk breakdown" loading="lazy">
@@ -120,14 +121,14 @@
 
       <div class="feature flip">
         <div class="copy">
-          <span class="eyebrow">Tofu Cost Estimation</span>
-          <h3>Know what a change costs before it's approved</h3>
-          <p>The <code>c3x</code> plugin prices each OpenTofu plan with <a href="https://c3x.dev">c3x</a>
-            (open source, no API key): the monthly cost now, after, and resource by resource. OPA reads it like any other input.
-            A rise above the threshold needs a third approver and adds risk.</p>
+          <span class="eyebrow">Cost estimation</span>
+          <h3>The monthly cost of a change, before it's approved</h3>
+          <p>The <code>c3x</code> plugin prices OpenTofu plans with <a href="https://c3x.dev">c3x</a>
+            (open source, no API key): the monthly cost before, after, and per resource. The result is an OPA input.
+            An increase above the threshold (default 500 a month) needs a third approver and adds risk.</p>
           <ul class="checks">
             <li>Thresholds per OpenTofu workspace, changed at runtime: one admin proposes, another approves</li>
-            <li>No estimate means "cost unavailable", never a reassuring zero</li>
+            <li>Without an estimate the cost is reported as unavailable, not as zero</li>
           </ul>
         </div>
         <div class="shot">
@@ -137,12 +138,12 @@
 
       <div class="feature">
         <div class="copy">
-          <span class="eyebrow">Drift, every hour</span>
+          <span class="eyebrow">Drift checks</span>
           <h3>Find what changed outside OpenTofu</h3>
-          <p>The <code>tfdriftcheck</code> plugin checks every applied workspace each hour with
-            <code>tofu plan -refresh-only -detailed-exitcode</code>. An inventory also finds cloud resources that no state manages.
-            New drift opens a change, is audited and notified, and adds risk to every change of that workspace until it's resolved
-            or two people accept it.</p>
+          <p>The <code>tfdriftcheck</code> plugin checks each applied workspace every hour by default (<code>DRIFT_CHECK_INTERVAL</code>) with
+            <code>tofu plan -refresh-only -detailed-exitcode</code>. An inventory also lists cloud resources that no checked state manages.
+            New drift opens a change, is written to the audit log and notified, and adds 25 to the risk score of every change for that
+            repository and environment until a later check finds none or the drift change is approved (four-eyes).</p>
           <ul class="checks">
             <li>Plans the commit that was approved and applied, and never applies anything</li>
             <li>A failed check is an error, never "in sync"</li>
@@ -156,12 +157,12 @@
       <div class="feature flip">
         <div class="copy">
           <span class="eyebrow">Policy as code</span>
-          <h3>Rego decides, and you can see how</h3>
-          <p>Deployment windows, risk and the number of approvers live in Rego, reviewed in version control and mounted read-only.
-            Diffplane draws each policy as a graph next to its source. If OPA is unreachable, deployment is refused.</p>
+          <h3>Rego policies, shown as graphs</h3>
+          <p>Deployment windows, the risk score and the number of required approvers are defined in Rego files kept in version control
+            and mounted read-only into OPA. The UI draws each policy as a graph next to its source. If OPA is configured but cannot be
+            reached, deployment is refused unless <code>OPA_FAIL_OPEN=true</code>.</p>
           <ul class="checks">
-            <li>Policy import over the API is off by default</li>
-            <li>Light and dark themes, like the rest of the UI</li>
+            <li>Policy import over the API is off by default (<code>POLICY_IMPORT_ENABLED</code>)</li>
           </ul>
         </div>
         <div class="shot">
@@ -171,10 +172,10 @@
 
       <div class="feature">
         <div class="copy">
-          <span class="eyebrow">OpenTofu state bookkeeping</span>
-          <h3>Know how far staging is ahead of production</h3>
-          <p>Ingest state files per workspace, browse their resources, validate edits, and compare any two environments or serials
-            to see what was added, changed or removed.</p>
+          <span class="eyebrow">OpenTofu state files</span>
+          <h3>Compare the state of two workspaces</h3>
+          <p>Ingest state files per workspace, browse their resources, validate a state file, and compare the latest states of two
+            workspaces, or any two stored states, to see which resources were added, changed or removed.</p>
         </div>
         <div class="shot">
           <img src="assets/media/tfstate.gif" alt="Comparing the production and staging OpenTofu states" loading="lazy">
@@ -185,9 +186,9 @@
         <div class="copy">
           <span class="eyebrow">GitLab CI, per datacenter</span>
           <h3>Pipelines ask; Diffplane deploys</h3>
-          <p>A GitLab job sends its ID token, the commit and where to deploy (production, dc1 or dc2). Diffplane checks the
-            commit was approved, the datacenter's window is open and it is not already deployed there, then runs it on its own
-            executor in that datacenter and hands the log back to the job. The pipeline never holds a production key.</p>
+          <p>A GitLab job sends its ID token, the commit and where to deploy (environment and datacenter). Diffplane checks that the
+            commit is approved, the datacenter's deployment window is open and the commit is not already deployed there, then runs it on
+            its own executor for that datacenter and returns the log to the job. The pipeline holds no deployment credentials.</p>
           <ul class="checks">
             <li>Each deployment shows the pipeline, job and GitLab user that asked</li>
             <li>A commit deploys once per datacenter, admins included</li>
@@ -200,13 +201,13 @@
 
       <div class="feature">
         <div class="copy">
-          <span class="eyebrow">Policy decides when</span>
-          <h3>A code freeze stops even approved, merged code</h3>
+          <span class="eyebrow">Code freeze</span>
+          <h3>A code freeze refuses approved, merged code</h3>
           <p>The merge request is merged to <code>main</code> and the change has both approvals, so the pipeline asks to deploy.
             A code freeze is on: Diffplane refuses, names the freeze and when it ends, and nothing runs. The freeze is OPA data,
             reviewed and versioned like the policies, and the refusal is in the audit log.</p>
           <ul class="checks">
-            <li>Covers environments, datacenters and tools, from a start to an end time</li>
+            <li>Covers environments, datacenters and tools, from a start to an end time; emergency deployments are not covered</li>
             <li>Checked when the deployment is asked for and again just before it runs</li>
           </ul>
         </div>
@@ -217,13 +218,13 @@
 
       <div class="feature flip">
         <div class="copy">
-          <span class="eyebrow">Merged, approved, in the window</span>
+          <span class="eyebrow">After the freeze</span>
           <h3>The same job after the freeze: deployed</h3>
-          <p>Once the freeze has ended, the same pipeline job is retried, with the same commit and the same approvals. Every check
-            passes, Diffplane runs OpenTofu on the datacenter's own executor, and the job prints the log Diffplane hands back.</p>
+          <p>Once the freeze has ended, the same pipeline job is retried, with the same commit and the same approvals. The checks
+            pass, Diffplane runs OpenTofu on the datacenter's executor, and the job prints the log Diffplane returns.</p>
           <ul class="checks">
-            <li>Nothing in GitLab could have deployed it earlier: the pipeline holds no credentials</li>
-            <li>The deployment is sealed in the signed ledger</li>
+            <li>The pipeline holds no deployment credentials, so it could not deploy without Diffplane</li>
+            <li>The finished deployment gets a signed ledger record</li>
           </ul>
         </div>
         <div class="shot">
@@ -233,17 +234,18 @@
 
       <div class="feature">
         <div class="copy">
-          <span class="eyebrow">Tamper-evident ledger</span>
-          <h3>An audit log that notices when it is edited</h3>
-          <p>Every record is chained to the one before it with a keyed hash, and signed checkpoints are also written outside the
-            database. <strong>Verify integrity</strong> recomputes the chain: an edit made directly in the database, even by a
-            superuser, is named down to the record.</p>
+          <span class="eyebrow">Tamper-evident audit log</span>
+          <h3>An audit log that detects edits</h3>
+          <p>Each record is chained to the one before it with an HMAC, and signed checkpoints can also be written outside the
+            database (<code>AUDIT_ANCHOR_FILE</code>, <code>AUDIT_ANCHOR_URL</code>). <strong>Verify integrity</strong> recomputes the chain
+            and checks the checkpoints: an edit made directly in the database, even by a superuser, is reported with the first record
+            that no longer matches.</p>
           <ul class="checks">
             <li>The application's login cannot change or delete audit records</li>
             <li>Auditors can verify from another machine, with a read-only login</li>
-            <li>Every deployment gets a signed ledger record, exportable to PDF for audits</li>
+            <li>Every finished deployment gets a signed ledger record, exportable to PDF</li>
             <li>An <code>auditor</code> role reads everything an admin reads, with secrets masked, and changes nothing</li>
-            <li>Deployments run only on runners two admins approved: an OpenTofu container per deployment on ECS or EKS, with no AWS keys anywhere</li>
+            <li>Deploy settings can name a governed runner, whose version two admins approved: for OpenTofu, a container started for one deployment on ECS Fargate or EKS. <code>DEPLOY_REQUIRE_GOVERNED_RUNNER=true</code> refuses deploy settings without one</li>
           </ul>
         </div>
         <div class="shot">
@@ -260,70 +262,31 @@
         <h2>From pull request to evidence</h2>
       </div>
       <ol class="steps">
-        <li><strong>Ingest</strong><span>A change arrives from the UI, the API, or a GitLab, GitHub, Flux or Renovate webhook, with its plans.</span></li>
-        <li><strong>Evaluate</strong><span>OPA scores the risk (0–100), sets how many approvals it needs and when it may deploy.</span></li>
-        <li><strong>Approve</strong><span>Two distinct people who aren't the author approve the exact commit. Older approvals don't count.</span></li>
-        <li><strong>Deploy</strong><span>An executor runs it: Ansible over Receptor, OpenTofu, Pulumi, ArgoCD or Flux. It can roll back.</span></li>
-        <li><strong>Prove</strong><span>Every action, including refused ones, goes into a hash-chained, signed audit log.</span></li>
+        <li><strong>Submit</strong><span>A change is created in the UI or through the API, or by the GitLab plugin for each release branch.</span></li>
+        <li><strong>Evaluate</strong><span>OPA computes the risk score, how many approvals the change needs and when it may be deployed.</span></li>
+        <li><strong>Approve</strong><span>At least two people who aren't authors approve it, in Diffplane or (if enabled) on the GitLab merge request. Only approvals recorded for the commit being deployed count.</span></li>
+        <li><strong>Deploy</strong><span>An executor runs it: Ansible or Taskfile over Receptor, OpenTofu or Argo CD. A deployment can be rolled back.</span></li>
+        <li><strong>Record</strong><span>Actions, including refused ones, are written to a hash-chained audit log with signed checkpoints.</span></li>
       </ol>
 
       <div class="grid" style="margin-top:40px">
         <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
-          <h3>Evidence, not screenshots</h3><p>Hash-chained audit log, Ed25519-signed attestations and change records that serve as evidence for change-management controls in SOC 2, ISO 27001, DORA, PCI DSS, SOX, HIPAA and NIST 800-53 CM-3.</p></div>
+          <h3>Audit evidence</h3><p>Hash-chained audit log, Ed25519-signed approvals and deployment records, and release-notes templates for SOX 404, PCI DSS 6.5.1, SOC 2 CC8.1, ISO 27001 A.8.32, NIST 800-53 CM-3, HIPAA, DORA and ITIL 4.</p></div>
         <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-          <h3>Hard to bypass</h3><p>Append-only tables, separate database roles, signed deployment orders and a production lock. <a href="security.html">How it's hardened</a>.</p></div>
+          <h3>Hardening</h3><p>Append-only tables, separate database roles, signed deployment orders and a production lock. <a href="security.html">How it's hardened</a>.</p></div>
         <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>
-          <h3>Extensible in Python</h3><p>Every integration is a plugin with its own API and Swagger docs. Write your own in one file. <a href="plugins.html">Read the guide</a>.</p></div>
+          <h3>Python plugins</h3><p>Integrations are plugins, each with its own API and Swagger docs. A minimal plugin is two files. <a href="plugins.html">Read the guide</a>.</p></div>
       </div>
     </div>
   </section>
 
-  <section class="band" id="beyond">
+  <section class="band" id="compare">
     <div class="wrap">
       <div class="section-head">
-        <span class="eyebrow">Beyond the paid tools</span>
-        <h2>What Diffplane does that paid tools don't</h2>
-        <p>Commercial IaC platforms, deployment-evidence services and ITSM change modules each cover part of this. These are the parts they keep inside their own platform, or do not cover.</p>
-      </div>
-      <div class="grid">
-        <div class="card"><h3>Evidence verified without the product</h3><p>Each deployment is one signed, hash-chained record. Auditors get a PDF per period and check it with a standalone script, no access to Diffplane. <a href="docs/help-deployment-ledger.html">Docs</a> &middot; <a href="https://github.com/diffplane/diffplane/blob/main/scripts/verify_deployment_record.py">Verifier</a>.</p></div>
-        <div class="card"><h3>Checkpoints outside the database</h3><p>Signed audit checkpoints go to write-once storage or a log collector, so deleted records are detected too, not only edited ones. <a href="docs/help-audit-integrity.html#checkpoints-outside-the-database">Docs</a>.</p></div>
-        <div class="card"><h3>One gate for every tool</h3><p>The same approvals, policy and ledger for OpenTofu, Ansible, Argo CD, Flux and Renovate, not only for the runs one platform executes. <a href="docs/argocd-setup-guide.html">Argo CD</a> &middot; <a href="docs/plugin-fluxcd.html">Flux</a> &middot; <a href="docs/receptor-integration.html">Ansible</a>.</p></div>
-        <div class="card"><h3>CloudTrail names the person</h3><p>Each deployment assumes its AWS role with the requester as source identity; the role trusts only Diffplane, with an external id. <a href="docs/governed-runners.html#evidence-audit-log-ledger-cloudtrail">Docs</a>.</p></div>
-        <div class="card"><h3>Two-person rule on the runner</h3><p>Two people approve the code, two admins approve the runner. The image is pinned by digest and recorded in every deployment. <a href="docs/governed-runners.html#defining-a-runner-in-the-ui">Docs</a>.</p></div>
-        <div class="card"><h3>Every author is excluded</h3><p>Every commit author and committer on the release branch, cherry-picks and whoever merged included, may not approve it. <a href="docs/gitlab-cicd-integration.html#release-changes-and-their-authors">Docs</a>.</p></div>
-        <div class="card"><h3>Deploys once, admins included</h3><p>A commit deploys once per datacenter. Re-running an old pipeline cannot redeploy it; rollbacks wait for policy. <a href="docs/help-deploying.html#checks-when-the-deployment-runs">Docs</a>.</p></div>
-        <div class="card"><h3>Exploited CVEs raise the bar</h3><p>CISA KEV and Exploit-DB findings add a third approver; an unscanned production commit counts as unknown, not clean. <a href="docs/security-scan.html#the-advice">Docs</a>.</p></div>
-        <div class="card"><h3>A state backend with a ledger</h3><p>Per-resource transactions, protected resources that change only through an approved change, every state version chained. <a href="docs/tfstate-backend.html#tamper-protection-the-state-ledger">Docs</a>.</p></div>
-        <div class="card"><h3>What an Ansible run changed</h3><p>Host facts before and after each run show what changed on each host, and what reverting it would do. <a href="docs/ansible-facts.html#the-graphs">Docs</a>.</p></div>
-        <div class="card"><h3>Signed Ansible work</h3><p>Receptor nodes run only signed work from the approved commit, over mutual TLS and Diffplane's own PKI. <a href="docs/governed-runners.html#ansible-through-receptor">Docs</a>.</p></div>
-        <div class="card"><h3>Hardware-signed change records</h3><p>Records from PCI DSS, SOC 2, ISO 27001, DORA, SOX, HIPAA and NIST templates, signed with a YubiKey or any FIDO2 key. <a href="docs/release-notes-signing.html">Docs</a>.</p></div>
-        <div class="card"><h3>Open source, self-hosted</h3><p>No per-user or per-run fees, data stays in your environment, and auditors can read the code that produces the evidence. <a href="https://github.com/diffplane/diffplane">Source</a> &middot; <a href="docs/help-install-helm.html">Install</a>.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="band alt" id="replaces">
-    <div class="wrap">
-      <div class="section-head">
-        <span class="eyebrow">One platform</span>
-        <h2>Which paid tools it can replace</h2>
+        <span class="eyebrow">Compared with paid products</span>
+        <h2>Spacelift, env0, Scalr, HCP Terraform, Harness, Pulumi Cloud, Firefly, Massdriver, Kosli</h2>
         <p><a class="btn secondary" href="docs/feature-comparison.html">Feature comparison with paid products</a></p>
       </div>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Paid category</th><th>Examples</th><th>What Diffplane covers</th></tr></thead>
-        <tbody>
-            <tr><td>IaC automation platform</td><td>Spacelift, env0, Scalr, HCP Terraform, Harness IaCM, Pulumi Cloud, ControlMonkey, Massdriver</td><td>Runners, approval policies, OPA, drift, cost, state (<a href="docs/governed-runners.html">docs</a>)</td></tr>
-            <tr><td>Deployment evidence</td><td>Kosli</td><td>Signed deployment ledger, verifiable without the vendor (<a href="docs/help-deployment-ledger.html">docs</a>)</td></tr>
-            <tr><td>Drift and unmanaged-resource detection</td><td>Firefly, ControlMonkey, driftctl</td><td>Hourly drift check, including resources outside state (<a href="docs/drift-check.html">docs</a>)</td></tr>
-            <tr><td>IaC misconfiguration scanning</td><td>Snyk IaC (successor of the archived open-source Regula), Prisma Cloud (Checkov)</td><td>Trivy scan of every commit for IaC misconfigurations, CVEs and secrets; imports Checkov, KICS and Snyk results; findings decide how many approvers a change needs (<a href="docs/security-scan.html#report-formats">docs</a>)</td></tr>
-            <tr><td>Terraform state service</td><td>HCP Terraform state, Stategraph</td><td>State backend with per-resource transactions and a ledger (<a href="docs/tfstate-backend.html">docs</a>)</td></tr>
-            <tr><td>Ansible approvals</td><td>Approval steps in Red Hat Ansible Automation Platform</td><td>Approved, signed Ansible runs through Receptor (<a href="docs/receptor-integration.html">docs</a>)</td></tr>
-            <tr><td>Cost estimation</td><td>Infracost Cloud</td><td>Cost per plan, an extra approver above a threshold (<a href="docs/tofu-cost-estimation.html">docs</a>)</td></tr>
-            <tr><td>SOC 2 change-management evidence</td><td>The change-management part of Drata or Vanta</td><td>CC8.1 evidence produced as you deploy (<a href="docs/compliance-frameworks.html">docs</a>)</td></tr>
-        </tbody>
-      </table></div>
-      <p>What it does not replace: ServiceNow or Jira as your ticketing system (no integration yet), Drata or Vanta for a whole SOC 2 programme, Ansible Automation Platform's inventories and job templates, or the multi-cloud asset inventory and code generation for unmanaged resources of Firefly or ControlMonkey, or AI agents that investigate and fix drift, such as CloudThinker (their merge requests still need Diffplane's approvals before they deploy), developer self-service catalogs and preview environments such as Massdriver's, or cloud security platforms such as Wiz that watch the running cloud (Diffplane scans the code before it deploys). Product names are their owners' trademarks; the comparison reflects their public documentation as of December 2026. <a href="https://github.com/diffplane/diffplane#features">Every feature, with links to its code</a>.</p>
     </div>
   </section>
 
@@ -331,7 +294,7 @@
     <div class="wrap">
       <div class="section-head">
         <span class="eyebrow">Quick start</span>
-        <h2>Running in a few minutes</h2>
+        <h2>Run it locally</h2>
         <p>You need Docker Engine 20.10+ and Docker Compose v2.</p>
       </div>
       <div class="quick">
@@ -339,8 +302,6 @@
           <h3>Try it</h3>
 <pre><code>git clone https://github.com/diffplane/diffplane.git
 cd diffplane
-cp .env.example .env
-python3 -c "import secrets; print('SESSION_SECRET=' + secrets.token_urlsafe(48))" &gt;&gt; .env
 docker compose up -d --build
 
 # wait until it reports "ready"
@@ -360,8 +321,8 @@ curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
         </div>
         <div>
           <h3>What it starts</h3>
-          <p>The app, Postgres and OPA, with Keycloak, Receptor, an OpenTofu executor, an ArgoCD mock, the Trivy scanner and a
-            local AWS Secrets Manager. The first build takes a few minutes.</p>
+          <p>The app, Postgres and OPA, with Keycloak, Redis, a Receptor node, an OpenTofu executor, an Argo CD mock, the Trivy scanner and
+            MiniStack (a local AWS Secrets Manager). Vault and the real Argo CD components are behind compose profiles.</p>
           <h3>Kubernetes</h3>
           <p>A Helm chart lives in <code>deploy/helm/diffplane</code> in the main repository.</p>
           <p class="warn">The compose file starts a <strong>development</strong> installation: fixed secrets, demo users, and unsigned
@@ -376,13 +337,13 @@ curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
       <h2 id="config">Settings to know before going to production</h2>
       <div class="table-wrap"><table>
         <tr><th>Variable</th><th>Notes</th></tr>
-        <tr><td><code>DIFFPLANE_ENV</code></td><td><code>production</code> (default), <code>staging</code>, <code>test</code> or <code>development</code>. Once a database has run in production it refuses every other value. <a href="security.html#environments">Details</a>.</td></tr>
+        <tr><td><code>DIFFPLANE_ENV</code></td><td><code>PRODUCTION</code> (any case) runs in production. Any other value, or none, runs in development mode, which accepts unsigned approvals and published development secrets. The Helm chart sets <code>PRODUCTION</code>. Once a database has run in production it refuses every other value. <a href="security.html#environments">Details</a>.</td></tr>
         <tr><td><code>DATABASE_URL</code></td><td>Required. Postgres only.</td></tr>
-        <tr><td><code>SESSION_SECRET</code></td><td>Required. Signs session cookies. It must be the same on every replica and stay the same across restarts.</td></tr>
+        <tr><td><code>SESSION_SECRET</code></td><td>Required unless <code>AUTH_MODE=keycloak</code>. Signs session cookies. It must be the same on every replica and stay the same across restarts.</td></tr>
         <tr><td><code>LEDGER_HMAC_KEY</code>, <code>GOVERNANCE_SIGNING_KEY</code></td><td>Required in production. They chain the audit log and sign approvals and deployment orders (or use Vault Transit).</td></tr>
-        <tr><td><code>OPA_SERVER</code></td><td>URL of OPA. Without it, policy evaluation is skipped.</td></tr>
-        <tr><td><code>OPA_FAIL_OPEN</code></td><td>Default <code>false</code>: an unreachable OPA blocks deployment.</td></tr>
-        <tr><td><code>*_WEBHOOK_SECRET</code></td><td>Shared secrets for GitLab, GitHub, Flux and Renovate webhooks. Unsigned webhooks are rejected.</td></tr>
+        <tr><td><code>OPA_SERVER</code></td><td>URL of OPA. Without it no policy is evaluated: two approvals are still required, deployment windows are not checked.</td></tr>
+        <tr><td><code>OPA_FAIL_OPEN</code></td><td>Default <code>false</code>: if OPA is configured but gives no answer, deployment is blocked.</td></tr>
+        <tr><td><code>*_WEBHOOK_SECRET</code></td><td>Webhook secrets: a shared token for GitLab, HMAC-SHA256 signatures for GitHub, Flux and Renovate. Webhooks without a valid signature or token are rejected (HTTP 401) unless <code>WEBHOOK_REQUIRE_SIGNATURE=false</code>.</td></tr>
         <tr><td><code>CORS_ALLOW_ORIGINS</code></td><td>Exact origins only. <code>*</code> is rejected at startup.</td></tr>
         <tr><td><code>PLUGINS_ENABLED</code> / <code>PLUGINS_DISABLED</code></td><td>Comma-separated plugin names to allow or skip.</td></tr>
       </table></div>
@@ -391,16 +352,16 @@ curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
       <h2 id="plugins">Built-in plugins</h2>
       <div class="table-wrap"><table>
         <tr><th>Plugin</th><th>What it does</th></tr>
-        <tr><td><code>gitlab_cicd</code>, <code>github_actions</code></td><td>Create changes from pipelines and pull/merge requests, and report gate status back as check runs.</td></tr>
-        <tr><td><code>renovate</code></td><td>Turn dependency-update PRs into reviewable changes.</td></tr>
-        <tr><td><code>terraform_executor</code>, <code>pulumi_executor</code></td><td>Run approved IaC changes.</td></tr>
+        <tr><td><code>gitlab_cicd</code>, <code>github_actions</code></td><td>GitLab: track pipelines and merge requests, create one change per release branch, and optionally record merge request approvals. GitHub: track workflow runs from webhooks, with an approval status per run recorded in Diffplane.</td></tr>
+        <tr><td><code>renovate</code></td><td>Record dependency updates from Renovate webhooks. OPA (or, without a Renovate policy, a built-in rule that approves patch updates) decides each one; the rest wait for an editor.</td></tr>
+        <tr><td><code>terraform_executor</code>, <code>pulumi_executor</code></td><td>Run OpenTofu and Pulumi commands on remote executors. State-changing commands require an approved change.</td></tr>
         <tr><td><code>tfstate_parser</code></td><td>Ingest, browse and compare OpenTofu state files.</td></tr>
         <tr><td><code>ansible_receptor</code>, <code>ansible_facts</code></td><td>Run playbooks across a Receptor mesh, and record host facts before and after each deployment.</td></tr>
-        <tr><td><code>argocd</code>, <code>fluxcd</code></td><td>GitOps sync, status and rollback.</td></tr>
-        <tr><td><code>c3x</code></td><td>Tofu Cost Estimation: price each OpenTofu plan with <a href="https://c3x.dev">c3x</a>. The monthly cost is a policy input, and thresholds per workspace are changed four-eyes.</td></tr>
-        <tr><td><code>tfdriftcheck</code></td><td>Check every OpenTofu workspace hourly for drift and for resources outside every state. Drift opens a change and adds risk until it's resolved or accepted.</td></tr>
-        <tr><td><code>security_scan</code></td><td>Read Trivy, Snyk, Semgrep, Grype, Gitleaks and other scanner results, checked against CISA KEV and EPSS.</td></tr>
-        <tr><td><code>secrets_manager</code></td><td>AWS Secrets Manager and Vault integration.</td></tr>
+        <tr><td><code>argocd</code>, <code>fluxcd</code></td><td>Argo CD: applications, repositories and sync (a direct sync is an admin-only break-glass, off by default). Flux: record alerts from the notification controller.</td></tr>
+        <tr><td><code>c3x</code></td><td>Price OpenTofu plans with <a href="https://c3x.dev">c3x</a>. The monthly cost is a policy input, and thresholds per workspace are changed four-eyes.</td></tr>
+        <tr><td><code>tfdriftcheck</code></td><td>Check each applied OpenTofu workspace hourly for drift and for resources no checked state manages. Drift opens a change and adds risk until it's resolved or accepted.</td></tr>
+        <tr><td><code>security_scan</code></td><td>Read Trivy, Snyk, Semgrep, Grype, Gitleaks, Checkov, Veracode, GitLab and SARIF results (and CycloneDX or SPDX SBOMs for packages and licenses), matched against CISA KEV, Exploit-DB, EPSS and OSV.</td></tr>
+        <tr><td><code>secrets_manager</code></td><td>Find secrets referenced in Helm charts and Terraform code, and rotate them (admin only) in AWS Secrets Manager, Vault, Azure Key Vault or GCP Secret Manager.</td></tr>
         <tr><td><code>soc2</code></td><td>Registers SOC 2 controls with the compliance core.</td></tr>
       </table></div>
       <p>Each plugin has its own API under <code>/api/plugins/&lt;name&gt;</code>, with Swagger docs at <code>/api/plugins/&lt;name&gt;/docs</code>.</p>
@@ -409,8 +370,8 @@ curl -s localhost:8080/api/health/ready | python3 -m json.tool</code></pre>
 
   <section class="cta">
     <div class="wrap">
-      <h2>Put one gate in front of production</h2>
-      <p>Open-source change management for regulated infrastructure. Self-hosted.</p>
+      <h2>Get started</h2>
+      <p>Self-hosted. GNU GPL v3.0 or later.</p>
       <a class="btn" href="#quick-start">Get started</a>
       <a class="btn secondary" href="docs/">Read the docs</a>
       <a class="btn secondary" href="docs/feature-comparison.html">Compare with paid products</a>

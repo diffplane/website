@@ -26,10 +26,9 @@
 
 <main>
   <h1>Examples of use</h1>
-  <p class="lead">A change goes through its whole life from the command line: submit it, attach a plan, approve it, deploy it and audit it.
-    Then you'll write a policy and connect a CI system.</p>
-  <p>Every example assumes Diffplane runs at <code>http://localhost:8080</code> (see the <a href="./#quick-start">quick start</a>).
-    Everything here can also be done in the web UI.</p>
+  <p class="lead">A change from the command line: submit it, attach a plan, approve it, deploy it and read the audit log.
+    Then write a policy and connect a CI system.</p>
+  <p>Every example assumes Diffplane runs at <code>http://localhost:8080</code> (see the <a href="./#quick-start">quick start</a>).</p>
 
   <div class="toc"><strong>On this page</strong>
     <ol>
@@ -58,23 +57,28 @@ login reviewer reviewerpass</code></pre>
   <p class="note"><code>/login</code> allows 10 attempts per minute per IP. A script that logs in on every call will get HTTP 429, so reuse the cookie.</p>
 
   <h2 id="change">2. Submit a change</h2>
-  <p>A change is the unit Diffplane reviews. Its author is always the user who submits it, and it can't be created as already approved.</p>
+  <p>A change is the unit Diffplane reviews. Its author is always the user who submits it, and it can't be created as already approved.
+    A change deployed without repository deploy settings declares what it runs in <code>payload.deploy</code>; reviewers approve that, and it can't be changed at deploy time.</p>
 <pre><code>curl -s -b admin.cookies -H 'Content-Type: application/json' \
   http://localhost:8080/api/changes -d '{
     "id": "CHG-1001",
     "repository": "infra/payments",
     "environment": "production",
     "status": "pending",
-    "payload": {"title": "Open port 443 on payments SG", "ticket": "OPS-42"}
+    "payload": {
+      "title": "Open port 443 on payments SG", "ticket": "OPS-42",
+      "deploy": {"playbook": "site.yml", "inventory": "production"}
+    }
   }'</code></pre>
   <p>Ask OPA what it thinks of the change:</p>
 <pre><code>curl -s -b admin.cookies -X POST http://localhost:8080/api/changes/CHG-1001/evaluate-policy
 curl -s -b admin.cookies http://localhost:8080/api/changes/CHG-1001/risk</code></pre>
-  <p>Risk is scored 0–100: <em>low</em> under 30, <em>medium</em> under 60, <em>high</em> under 90, then <em>critical</em>.
-    Production, destroyed or replaced resources and detected drift all raise the score.</p>
+  <p>The risk score is the sum of the terms in <code>policies/risk_assessment.rego</code> and has no upper limit. The level is <em>low</em> under 30,
+    <em>medium</em> under 60, <em>high</em> under 90, then <em>critical</em>. Production, destroyed or replaced resources (from the change's
+    <code>payload.plan_summary</code>) and detected drift raise the score.</p>
 
   <h2 id="plan">3. Attach an OpenTofu plan</h2>
-  <p>Reviewers approve what will actually happen, so attach the plan output to the change from your pipeline:</p>
+  <p>Attach the plan output to the change from your pipeline, so reviewers can read it. The plan is stored with the change; it does not change the risk score.</p>
 <pre><code>tofu plan -out=tf.plan
 tofu show -no-color tf.plan &gt; plan.txt
 
@@ -85,7 +89,7 @@ jq -n --rawfile out plan.txt '{
   resources_added: 0, resources_changed: 1, resources_destroyed: 0
 }' | curl -s -b editor.cookies -H 'Content-Type: application/json' \
        http://localhost:8080/api/plans -d @-</code></pre>
-  <p><code>plan_type</code> can also be <code>ansible</code> (for check-mode output) or <code>pulumi</code>.</p>
+  <p><code>plan_type</code> is a free-form label (default <code>terraform</code>), for example <code>ansible</code> for check-mode output.</p>
 
   <figure>
     <img src="assets/media/plan.gif" alt="The same in the UI: a plan attached to a change in Tofu Plan Ingest, and the risk breakdown it produces." loading="lazy">
@@ -93,7 +97,7 @@ jq -n --rawfile out plan.txt '{
   </figure>
 
   <h2 id="approve">4. Approve with four eyes</h2>
-  <p>A change becomes <code>approved</code> only when enough <em>distinct</em> people approve it, and the author can't be one of them.
+  <p>A change becomes <code>approved</code> only when enough <em>distinct</em> people approve it (at least two; policy can require more), and the author can't be one of them.
     <code>admin</code> wrote CHG-1001, so <code>editor</code> and <code>reviewer</code> approve it:</p>
 <pre><code>curl -s -b editor.cookies   -X POST http://localhost:8080/api/changes/CHG-1001/approve
 curl -s -b reviewer.cookies -X POST http://localhost:8080/api/changes/CHG-1001/approve
@@ -101,7 +105,8 @@ curl -s -b reviewer.cookies -X POST http://localhost:8080/api/changes/CHG-1001/a
 # who approved, and how many are still needed
 curl -s -b admin.cookies http://localhost:8080/api/changes/CHG-1001/approvals</code></pre>
   <p>If <code>admin</code> tries to approve their own change, the request is refused and the attempt is recorded in the audit log.
-    For changes bound to a commit, send <code>{"commit_sha": "&lt;sha&gt;"}</code> as the body. An approval counts only for the commit the reviewer saw.</p>
+    For changes bound to a commit, send <code>{"commit_sha": "&lt;sha&gt;"}</code> as the body. Diffplane counts only the approvals recorded for the commit being deployed.
+    If an admin enables it for the repository, approvals given on the GitLab merge request of a release branch are also recorded by Diffplane and counted under the same rules.</p>
   <p>To reject a change:</p>
 <pre><code>curl -s -b reviewer.cookies -X POST http://localhost:8080/api/changes/CHG-1001/reject</code></pre>
 
@@ -111,14 +116,11 @@ curl -s -b admin.cookies http://localhost:8080/api/changes/CHG-1001/approvals</c
   </figure>
 
   <h2 id="deploy">5. Deploy and roll back</h2>
-  <p>Deployment is refused unless the change is approved and policy allows it now. For example, production deploys are limited to weekday business hours outside freeze periods.</p>
+  <p>Deployment is refused unless the change is approved and the deployment window policy allows it now. With the default policy, a production
+    deployment that names no datacenter runs only on weekdays from 09:00 to 17:00 UTC outside freeze periods; one that names a datacenter runs only
+    inside that datacenter's window for its tool.</p>
 <pre><code>curl -s -b editor.cookies -H 'Content-Type: application/json' \
-  http://localhost:8080/api/changes/CHG-1001/deploy -d '{
-    "environment": "production",
-    "playbook_name": "site.yml",
-    "inventory": "production",
-    "datacenter": "dc1-local"
-  }'
+  http://localhost:8080/api/changes/CHG-1001/deploy -d '{"environment": "production"}'
 # -&gt; {"deployment_id": "...", "status": "pending", ...}
 
 curl -s -b editor.cookies http://localhost:8080/api/deployments/&lt;deployment_id&gt;
@@ -127,8 +129,9 @@ curl -s -b editor.cookies http://localhost:8080/api/deployments/&lt;deployment_i
 # after a successful deployment
 curl -s -b editor.cookies -X POST \
   'http://localhost:8080/api/changes/CHG-1001/rollback?environment=production'</code></pre>
-  <p>If a repository has deploy settings configured, those supply the playbook and inventory, and you send only <code>environment</code>.</p>
-  <p class="note">HTTP 503 <code>policy could not be evaluated</code> means OPA is unreachable. Policy decisions fail closed by design.</p>
+  <p>The request may repeat the playbook, inventory or variables declared in <code>payload.deploy</code>, but not differ from them. If a repository has
+    deploy settings configured, those supply the run, and you send only <code>environment</code> (and <code>datacenter</code>).</p>
+  <p class="note">HTTP 503 <code>policy could not be evaluated</code> means OPA did not answer. Policy decisions fail closed unless <code>OPA_FAIL_OPEN=true</code>.</p>
 
   <h2 id="audit">6. Read and verify the audit log</h2>
 <pre><code># everything that happened to one change
@@ -143,27 +146,30 @@ curl -s -b admin.cookies http://localhost:8080/api/audit-log/verify</code></pre>
     <img src="assets/img/audit-log.png" alt="Audit log: the author's attempt to approve their own change is recorded as denied" loading="lazy">
     <figcaption>Refused actions are recorded too, such as an author trying to approve their own change.</figcaption>
   </figure>
-  <p class="note">The chain detects tampering but doesn't prevent it. In production, also <code>REVOKE UPDATE, DELETE</code> on the audit and attestation tables.</p>
+  <p class="note">The audit log, approvals and attestations are append-only: a database trigger refuses <code>UPDATE</code>, <code>DELETE</code> and
+    <code>TRUNCATE</code>, and <code>migrate.py</code> grants the application role only <code>SELECT</code> and <code>INSERT</code> on them.
+    A database superuser can still change them; the chain and the signed checkpoints make that detectable.</p>
 
   <h2 id="policy">7. Write a policy in Rego</h2>
-  <p>Policies are Rego files in the <code>policies/</code> directory. In Docker Compose that directory is bind-mounted, so an edit takes effect immediately.
-    You can also import a policy in <em>Settings &amp; Compliance</em>. This example blocks production deploys on Fridays after 15:00 UTC:</p>
-<pre><code>package diffplane.deployment_window
-
-import future.keywords.in
-
-no_friday_afternoon {
-    time.weekday(time.parse_rfc3339_ns(input.deployment.timestamp)) == "Friday"
-    [hour, _, _] := time.clock(time.parse_rfc3339_ns(input.deployment.timestamp))
-    hour &gt;= 15
+  <p>Policies are Rego files in the <code>policies/</code> directory. In Docker Compose that directory is mounted read-only into OPA, which watches it, so an edit takes effect immediately.
+    Importing a policy in <em>Settings &amp; Compliance</em> works only with <code>POLICY_IMPORT_ENABLED=true</code> (off by default).
+    This example blocks production deployments on Fridays after 15:00 UTC. <code>allow</code> rules are alternatives, so add the condition to the
+    existing production rules in <code>policies/deployment_window.rego</code> rather than adding a new <code>allow</code>:</p>
+<pre><code>no_friday_afternoon {
+    day_of_week == "Friday"
+    hour_of_day &gt;= 15
 }
 
 allow {
     input.deployment.environment == "production"
+    not has_datacenter
     is_business_hours
     not is_freeze_period
-    not no_friday_afternoon
-}</code></pre>
+    not code_freeze
+    not no_friday_afternoon   # added
+}
+
+# add the same line to the production rule for deployments that name a datacenter</code></pre>
   <p>Test policies with OPA before you ship them. The repository includes test files such as <code>policies/change_approval_test.rego</code>:</p>
 <pre><code>opa test policies/ -v</code></pre>
 
@@ -173,7 +179,11 @@ allow {
   </figure>
 
   <h2 id="ci">8. Gate a GitLab or GitHub pipeline</h2>
-  <p>The CI plugins turn pipelines and merge/pull requests into changes and report the gate result back, so a pipeline waits until the change is approved.</p>
+  <p>The <code>gitlab_cicd</code> plugin records a project's pipelines and merge requests and creates one change per release branch (<code>release/</code> by default).
+    A deploy job can then ask Diffplane to deploy through <code>POST /api/ci/gitlab/deployments</code>, authenticated with a GitLab ID token.
+    The <code>github_actions</code> plugin records workflow runs from GitHub webhooks. With <code>require_approval</code>, each new pipeline or run is recorded
+    as pending until an editor approves it in Diffplane (branches matching <code>auto_approve_patterns</code> are approved on arrival).
+    Neither plugin reports a status back to GitLab or GitHub.</p>
   <h3>GitLab</h3>
 <pre><code># 1. connect Diffplane to GitLab (admin)
 curl -s -b admin.cookies -H 'Content-Type: application/json' \
@@ -187,14 +197,12 @@ curl -s -b admin.cookies -H 'Content-Type: application/json' \
 curl -s -b admin.cookies -H 'Content-Type: application/json' \
   http://localhost:8080/api/plugins/gitlab_cicd/projects -d '{
     "connection_id": 1,
-    "project_id": 12345,
-    "project_name": "payments",
-    "project_path": "infra/payments",
+    "project": "infra/payments",
     "require_approval": true,
     "auto_approve_patterns": ["develop"]
   }'</code></pre>
   <p>3. In GitLab, open <em>Settings → Webhooks</em> and add the URL <code>https://&lt;your-diffplane&gt;/api/plugins/gitlab_cicd/webhook</code> with
-    <em>Pipeline</em> and <em>Job</em> events. Set its secret token to the value of <code>GITLAB_WEBHOOK_SECRET</code>.</p>
+    <em>Pipeline</em>, <em>Job</em>, <em>Merge request</em> and <em>Push</em> events. Set its secret token to the value of <code>GITLAB_WEBHOOK_SECRET</code>.</p>
   <h3>GitHub</h3>
 <pre><code>curl -s -b admin.cookies -H 'Content-Type: application/json' \
   http://localhost:8080/api/plugins/github_actions/connections -d '{
@@ -205,7 +213,7 @@ curl -s -b admin.cookies -H 'Content-Type: application/json' \
     "connection_id": 1, "owner": "myorg", "repo_name": "payments",
     "require_approval": true
   }'</code></pre>
-  <p>Point a GitHub webhook at <code>/api/plugins/github_actions/webhook</code> and sign it with <code>GITHUB_WEBHOOK_SECRET</code>. Unsigned webhooks are rejected with HTTP 401.</p>
+  <p>Point a GitHub webhook at <code>/api/plugins/github_actions/webhook</code> and sign it with <code>GITHUB_WEBHOOK_SECRET</code>. Webhooks without a valid signature are rejected with HTTP 401.</p>
 
   <h2 id="api">9. Explore the API</h2>
   <table>

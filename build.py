@@ -345,7 +345,8 @@ class Site:
         # index.html
         parts = ['<h1>Documentation</h1>',
                  '<p class="lead"><strong>Open-source change management for regulated infrastructure:</strong> '
-                 'approvals bound to the exact commit, OPA policy as code, self-hosted runners, drift detection, '
+                 'approvals from your GitLab merge requests recorded against the exact commit, OPA policy as code, '
+                 'self-hosted runners, drift detection, '
                  'cost estimation and a signed deployment ledger as SOC 2, ISO 27001, PCI DSS and DORA change '
                  'evidence. OpenTofu, Terraform, Ansible, Argo CD, Flux.</p>',
                  '<p><a class="btn" href="feature-comparison.html">Feature comparison with paid products</a></p>',
@@ -359,7 +360,7 @@ class Site:
                              f'<span class="muted">{html.escape(rel)}</span></li>')
             parts.append("</ul>")
         (self.out / "index.html").write_text(self.page(
-            title="Documentation", description="Diffplane documentation. Open-source change management for regulated infrastructure: approvals bound to the exact commit, OPA policy as code, self-hosted runners and a signed deployment ledger.",
+            title="Documentation", description="Diffplane documentation. Open-source change management for regulated infrastructure: approvals from your GitLab merge requests recorded against the exact commit, OPA policy as code, self-hosted runners and a signed deployment ledger.",
             content="\n".join(parts), source_path="docs/", source_url=self.github_url("docs")), encoding="utf-8")
 
         return len(self.files)
