@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Diffplane: change approval and audit for OpenTofu, Ansible and GitOps</title>
-  <meta name="description" content="Self-hosted change approval, policy gates and a tamper-evident audit trail for OpenTofu, Ansible and GitOps.">
+  <title>Diffplane: release gate and signed deployment ledger for OpenTofu, Ansible and GitOps</title>
+  <meta name="description" content="The release gate and signed deployment ledger for OpenTofu, Ansible and GitOps. Prove that what runs in production is exactly the release you approved: SOC 2 CC8.1 change evidence, produced as you deploy.">
   <meta name="theme-color" content="#0F172A">
-  <meta property="og:title" content="Diffplane: one gate for every infrastructure change">
-  <meta property="og:description" content="Self-hosted change approval, policy gates and a tamper-evident audit trail for OpenTofu, Ansible and GitOps.">
+  <meta property="og:title" content="Diffplane: what runs in production is exactly what you approved">
+  <meta property="og:description" content="The release gate and signed deployment ledger for OpenTofu, Ansible and GitOps. Prove that what runs in production is exactly the release you approved: SOC 2 CC8.1 change evidence, produced as you deploy.">
   <meta property="og:image" content="https://diffplane.dev/assets/media/hero.jpg">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <script>try{if(localStorage.getItem('diffplane-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
@@ -31,12 +31,15 @@
   <section class="hero">
     <div class="wrap">
       <span class="pill"><b>GPL-3.0</b> Self-hosted &middot; Postgres &middot; OPA &middot; Keycloak</span>
-      <h1>One gate for every <span class="grad">infrastructure change</span></h1>
-      <p class="lead">Diffplane stands between merged code and your infrastructure. It checks every change against
-        Open Policy Agent and holds deployment until two people other than the author approve the exact commit. Then it runs
-        the change itself: OpenTofu in a short-lived runner on ECS Fargate or EKS, Ansible as signed work through a Receptor
-        mesh. GitLab needs no AWS or SSH keys. Every deployment ends as one signed ledger record that an auditor can check
-        without Diffplane.</p>
+      <h1>What runs in production is <span class="grad">exactly what you approved</span></h1>
+      <p class="lead">Main stays your source of truth and reviewers still approve the merge request. Diffplane binds
+        that approval to the exact commit and makes sure that commit, and nothing else, reaches production: the deploy job
+        holds no cloud or SSH keys and can only ask. Diffplane checks the approvals and Open Policy Agent (window, freeze,
+        risk), then runs the change itself: OpenTofu in a short-lived runner on ECS Fargate or EKS, Ansible through a
+        Receptor mesh.</p>
+      <p class="lead">Every deployment is sealed as one signed, hash-chained ledger record: commit, approvers, what ran
+        where, result. Export a quarter as one PDF; an auditor verifies it without Diffplane. Change-management evidence
+        for SOC 2 CC8.1, produced as you deploy.</p>
       <p>
         <a class="btn" href="#quick-start">Get started</a>
         <a class="btn secondary" href="https://github.com/diffplane/diffplane">View on GitHub</a>
@@ -198,7 +201,7 @@
 
       <div class="feature">
         <div class="copy">
-          <span class="eyebrow">Merged is not deployed</span>
+          <span class="eyebrow">Policy decides when</span>
           <h3>A code freeze stops even approved, merged code</h3>
           <p>The merge request is merged to <code>main</code> and the change has both approvals, so the pipeline asks to deploy.
             A code freeze is on: Diffplane refuses, names the freeze and when it ends, and nothing runs. The freeze is OPA data,
